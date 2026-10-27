@@ -1,0 +1,59 @@
+# Scheduled jobs for the backend (Render's free plan has no cron):
+#   1. send time-in / time-out reminders (push notifications)
+#   2. mark forgotten time-outs as "incomplete" and notify the student
+# Both endpoints are safe to call repeatedly: reminders are sent at most once
+# per student per day, and records are only closed after their deadline.
+#
+# WHY ONLY 06:00-20:45 (Manila)? GitHub's free plan gives private repos 2,000
+# Actions minutes per month, and every run counts as at least 1 minute.
+#   every 15 min, 24 h  -> 96 runs/day x 30 = 2,880 min  (over the limit)
+#   every 15 min, 15 h  -> 60 runs/day x 30 = 1,800 min  (+ ~60 for backups = OK)
+# Night-shift students (outside these hours) don't get reminders; their
+# forgotten time-outs are still closed by the 08:00 run (deadline: shift end + 2 h).
+# (GitHub Student Developer Pack = 3,000 min/month, if you want longer hours.)
+#
+# Required GitHub Secrets (after the backend is deployed):
+#   API_URL     e.g. https://internsync-api.onrender.com
+#   JOB_SECRET  same value as JOB_SECRET in the backend's environment
+name: Scheduled jobs
+
+on:
+  schedule:
+    # Every 15 minutes, 22:00-12:45 UTC = 06:00-20:45 Asia/Manila (UTC+8).
+    - cron: '*/15 0-12,22-23 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-jobs
+  cancel-in-progress: false
+
+jobs:
+  run-jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      API_URL: ${{ secrets.API_URL }}
+      JOB_SECRET: ${{ secrets.JOB_SECRET }}
+    steps:
+      - name: Skip until the backend is deployed
+        if: env.API_URL == ''
+        run: echo "::notice::API_URL secret is not set yet, so there is nothing to call."
+
+      # The free Render server may be asleep and take up to a minute to wake up,
+      # so each call waits up to 2 minutes and retries.
+      - name: Send time-in / time-out reminders
+        if: env.API_URL != ''
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+               --retry 2 --retry-delay 15 --retry-all-errors \
+               -X POST "$API_URL/jobs/send-reminders" -H "X-Job-Secret: $JOB_SECRET"
+
+      - name: Mark forgotten time-outs as incomplete
+        if: always() && env.API_URL != ''
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+               --retry 2 --retry-delay 15 --retry-all-errors \
+               -X POST "$API_URL/jobs/close-open-attendance" -H "X-Job-Secret: $JOB_SECRET"

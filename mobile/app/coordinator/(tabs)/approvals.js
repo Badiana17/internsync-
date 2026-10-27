@@ -1,0 +1,122 @@
+// Pending approvals: correction requests and flagged attendance records,
+// for the coordinator's own students. Approve or reject, with a note.
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { api } from '../../../src/api';
+import { useLoad } from '../../../src/useLoad';
+import { formatDate, formatHours, formatTime } from '../../../src/time';
+import ReviewModal from '../../../src/components/ReviewModal';
+import { Button, Card, EmptyState, Flags, InfoRow, Loading, Muted, Notice, Screen, Subtitle } from '../../../src/components/ui';
+import { colors, radius, spacing } from '../../../src/theme';
+
+export default function Approvals() {
+  const { data, error, loading, refreshing, refresh, reload } = useLoad(async () => {
+    const [c, f] = await Promise.all([api('/review/corrections'), api('/review/flagged')]);
+    return { corrections: c.corrections, flagged: f.records };
+  });
+  const [tab, setTab] = useState('corrections');
+  const [review, setReview] = useState(null); // { path, action, title }
+
+  if (loading) return <Loading />;
+  const corrections = data?.corrections ?? [];
+  const flagged = data?.flagged ?? [];
+
+  function ask(kind, item, action) {
+    setReview({
+      path: `/review/${kind}/${item.id}/${action}`,
+      action,
+      title: `${item.student_name}, ${formatDate(item.work_date, { year: false })}`,
+    });
+  }
+
+  return (
+    <>
+      <Screen refreshing={refreshing} onRefresh={refresh}>
+        {error ? <Notice type="error">{error}</Notice> : null}
+
+        <View style={styles.segment}>
+          <Segment label={`Corrections (${corrections.length})`} active={tab === 'corrections'} onPress={() => setTab('corrections')} />
+          <Segment label={`Flagged (${flagged.length})`} active={tab === 'flagged'} onPress={() => setTab('flagged')} />
+        </View>
+
+        {tab === 'corrections' ? (
+          <>
+            {corrections.length === 0 ? <EmptyState text="No correction requests waiting." /> : null}
+            {corrections.map((c) => (
+              <Card key={c.id}>
+                <Subtitle>{c.student_name}</Subtitle>
+                <Muted>{formatDate(c.work_date)}</Muted>
+                <InfoRow
+                  label="Recorded"
+                  value={c.original ? `${formatTime(c.original.time_in)} – ${c.original.time_out ? formatTime(c.original.time_out) : 'no time-out'}` : 'No record that day'}
+                />
+                {c.requested_time_in ? <InfoRow label="Time in →" value={formatTime(c.requested_time_in)} /> : null}
+                {c.requested_time_out ? <InfoRow label="Time out →" value={formatTime(c.requested_time_out)} /> : null}
+                <Text style={styles.reason}>"{c.reason}"</Text>
+                <ReviewButtons onApprove={() => ask('corrections', c, 'approve')} onReject={() => ask('corrections', c, 'reject')} />
+              </Card>
+            ))}
+          </>
+        ) : (
+          <>
+            {flagged.length === 0 ? <EmptyState text="No flagged attendance waiting." /> : null}
+            {flagged.map((r) => (
+              <Card key={r.id}>
+                <Subtitle>{r.student_name}</Subtitle>
+                <Muted>{formatDate(r.work_date)}</Muted>
+                <InfoRow
+                  label="Time"
+                  value={`${formatTime(r.time_in)} – ${r.time_out ? formatTime(r.time_out) : 'still timed in'}`}
+                />
+                {r.rendered_hours != null ? <InfoRow label="Hours" value={`${formatHours(r.rendered_hours)} h`} /> : null}
+                <Flags flags={r.flags} />
+                {r.still_open ? (
+                  <Muted>Waiting for the student to time out before it can be reviewed.</Muted>
+                ) : (
+                  <ReviewButtons onApprove={() => ask('attendance', r, 'approve')} onReject={() => ask('attendance', r, 'reject')} />
+                )}
+              </Card>
+            ))}
+          </>
+        )}
+      </Screen>
+
+      <ReviewModal
+        action={review?.action}
+        title={review?.title}
+        onSubmit={(note) => api(review.path, { method: 'POST', body: note ? { note } : {} })}
+        onClose={() => {
+          setReview(null);
+          reload();
+        }}
+      />
+    </>
+  );
+}
+
+function ReviewButtons({ onApprove, onReject }) {
+  return (
+    <View style={styles.buttons}>
+      <Button title="Reject" variant="secondary" onPress={onReject} style={{ flex: 1 }} />
+      <Button title="Approve" variant="success" onPress={onApprove} style={{ flex: 1 }} />
+    </View>
+  );
+}
+
+function Segment({ label, active, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.segmentItem, active && styles.segmentActive]}>
+      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: radius.md, padding: 4 },
+  segmentItem: { flex: 1, paddingVertical: 10, borderRadius: radius.sm, alignItems: 'center' },
+  segmentActive: { backgroundColor: colors.white },
+  segmentText: { fontWeight: '600', color: colors.muted },
+  segmentTextActive: { color: colors.text },
+  reason: { fontSize: 14, color: colors.text, fontStyle: 'italic' },
+  buttons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
+});

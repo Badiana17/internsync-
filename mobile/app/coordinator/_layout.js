@@ -1,0 +1,13 @@
+import { Stack } from 'expo-router';
+import { colors } from '../../src/theme';
+
+// The coordinator's tabs, plus screens that open on top of them.
+export default function CoordinatorLayout() {
+  return (
+    <Stack screenOptions={{ headerTintColor: colors.primary }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="students/[id]" options={{ title: 'Student' }} />
+      <Stack.Screen name="schedule/[id]" options={{ title: 'Schedule' }} />
+    </Stack>
+  );
+}

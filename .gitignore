@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment files: NEVER commit these (they hold DB passwords and secrets).
+# Matches .env, .env.local, .env.production, etc. in every folder.
+.env
+.env.*
+*.env
+# ...except the example file, which only has placeholders.
+!.env.example
+
+# Firebase service account key (FCM V1): a SECRET, upload it to EAS only.
+# (mobile/google-services.json is NOT secret and may be committed.)
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Database dumps / backup files contain personal data
+*.dump
+*.sql.gz
+backups/
+
+# Build output
+dist/
+build/
+
+# Expo / React Native
+.expo/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Logs and OS / editor junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,91 @@
+# Automated daily database backup (CLAUDE.md "Backup & recovery").
+#
+# 1. pg_dump the database (direct / unpooled Neon connection)
+# 2. keep the dump as a workflow artifact for 7 days
+# 3. record the result in the backup_history table (+ an audit log row)
+#
+# The dump contains personal data and password hashes: THIS REPOSITORY MUST
+# STAY PRIVATE (artifacts can be downloaded by anyone with read access).
+#
+# Required GitHub Secret: DATABASE_URL_UNPOOLED (the production branch's
+# direct connection string).
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: '0 18 * * *' # 18:00 UTC = 02:00 Asia/Manila, every day
+  workflow_dispatch: {} # "Run workflow" button, for testing and demos
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      # Neon's certificates are signed by a public authority. "system" tells
+      # the PostgreSQL tools to trust the operating system's certificate list
+      # (needed for sslmode=verify-full).
+      PGSSLROOTCERT: system
+      # pg_dump must be the same or newer major version than the server (Neon: 18).
+      PG_MAJOR: '18'
+    steps:
+      - name: Check that the secret is set
+        run: |
+          if [ -z "$DATABASE_URL_UNPOOLED" ]; then
+            echo "::error::Add the DATABASE_URL_UNPOOLED secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL ${{ env.PG_MAJOR }} client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
+          echo "/usr/lib/postgresql/${PG_MAJOR}/bin" >> "$GITHUB_PATH"
+
+      - name: Dump the database
+        id: dump
+        run: |
+          FILE="internsync-$(TZ=Asia/Manila date +%Y-%m-%d_%H%M).dump"
+          pg_dump "$DATABASE_URL_UNPOOLED" --format=custom --no-owner --no-privileges --file "$FILE"
+          pg_restore --list "$FILE" > /dev/null   # quick check that the file is readable
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c %s "$FILE")" >> "$GITHUB_OUTPUT"
+          echo "Backup $FILE: $(stat -c %s "$FILE") bytes"
+
+      - name: Upload the dump (kept for 7 days)
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.file }}
+          path: ${{ steps.dump.outputs.file }}
+          retention-days: 7
+          if-no-files-found: error
+
+      # Runs even if an earlier step failed, so failures show up in the admin console too.
+      - name: Record the result in backup_history
+        if: always() && env.DATABASE_URL_UNPOOLED != ''
+        env:
+          STATUS: ${{ (steps.dump.outcome == 'success' && steps.upload.outcome == 'success') && 'success' || 'failed' }}
+          FILE: ${{ steps.dump.outputs.file }}
+          SIZE: ${{ steps.dump.outputs.size }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 \
+            -v status="$STATUS" -v file="$FILE" -v size="${SIZE:-0}" -v run_url="$RUN_URL" <<'SQL'
+          INSERT INTO backup_history (type, status, file_name, size_bytes, notes)
+          VALUES ('automated', :'status', NULLIF(:'file', ''), NULLIF(:'size', '0')::bigint,
+                  'GitHub Actions run: ' || :'run_url');
+          INSERT INTO audit_logs (action, module, details)
+          VALUES (CASE WHEN :'status' = 'success' THEN 'backup_created' ELSE 'backup_failed' END, 'backup',
+                  json_build_object('type', 'automated', 'file_name', NULLIF(:'file', ''),
+                                    'size_bytes', NULLIF(:'size', '0')::bigint, 'run', :'run_url'));
+          SQL
