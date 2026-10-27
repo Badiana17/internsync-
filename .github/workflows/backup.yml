@@ -25,7 +25,9 @@ concurrency:
 
 jobs:
   backup:
-    runs-on: ubuntu-latest
+    # Pinned (not ubuntu-latest): the PostgreSQL apt repository must support the
+    # Ubuntu version, and "latest" moves to a newer release without warning.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}

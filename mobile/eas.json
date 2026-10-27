@@ -17,7 +17,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-BACKEND.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://internsync-api-4w2t.onrender.com"
       }
     },
     "production": {
@@ -27,7 +27,7 @@
       },
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-BACKEND.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://internsync-api-4w2t.onrender.com"
       }
     }
   }
