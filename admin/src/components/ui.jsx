@@ -66,7 +66,8 @@ export function PageHeader({ title, subtitle, actions }) {
   )
 }
 
-export function Modal({ title, onClose, children, footer }) {
+// wide: for content that needs room, e.g. a map.
+export function Modal({ title, onClose, children, footer, wide = false }) {
   // Close with the Escape key.
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -76,7 +77,7 @@ export function Modal({ title, onClose, children, footer }) {
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-header">
           <h2>{title}</h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button>

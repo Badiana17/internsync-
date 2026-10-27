@@ -139,7 +139,7 @@ The demo seed refuses to run on production. Create one real admin instead:
    It shows the database host, asks for full name, email and username, asks you to type `yes`, then prints
    a **temporary password once**.
 3. Open `<ADMIN_URL>`, log in, set your own password, then accept the privacy notice.
-4. In the console, create the rest: **Companies** (with real coordinates), coordinators, and students.
+4. In the console, create the rest: **Companies** (pick the location on the map), coordinators, and students.
 
 > *Optional, for a demo-only system:* `npm run seed -- --production --force` fills an **empty** production
 > database with the demo accounts (it refuses if any user exists, so run it **instead of** create-admin).
@@ -217,7 +217,7 @@ Do this once after deploying, and again the day before the demo.
 
 | # | Who / where | Do | Expected |
 |---|---|---|---|
-| 1 | Admin, web | **Companies → + New company** at the place you'll test from (paste coordinates from Google Maps). **Users → + New user**: a coordinator, then a student (company = that company, coordinator = that coordinator). | Temporary passwords shown once. Users list shows both with "Temp password". |
+| 1 | Admin, web | **Companies → + New company** at the place you'll test from (search it on the map, or click "Use my location", then drag the pin onto the building). **Users → + New user**: a coordinator, then a student (company = that company, coordinator = that coordinator). | Temporary passwords shown once. Users list shows both with "Temp password". |
 | 2 | Coordinator, app | Log in with the temp password → change password → accept the notice → **My students** → the student → **Set schedule** (today included, shift covering now). | Schedule saved; history shows 1 version. (With the APK + Firebase, the student phone gets "Your OJT schedule changed".) |
 | 3 | Student, app | Log in → change password → accept → **Today** shows the schedule → **TIME IN** (allow location) → later **TIME OUT**. | Green "Timed in." (not flagged, because you are inside the geofence). The record appears with its hours. |
 | 4 | Student, app | **Today** → progress ring; **History**. | Rendered hours > 0, the % and projected finish date are updated. |
@@ -241,7 +241,7 @@ Do this once after deploying, and again the day before the demo.
 - [ ] Admin console → **Backup now**, and keep the file on a USB drive or in private storage (it contains personal data).
 - [ ] UptimeRobot monitor is green.
 - [ ] Run the **section 9 flow** once on the live system.
-- [ ] **Demo company geofence = the demo venue.** Create or edit a company with the classroom's coordinates,
+- [ ] **Demo company geofence = the demo venue.** Create or edit a company and put its pin on the classroom (map search or "Use my location"),
       otherwise every time-in is flagged "outside company area". (Or show that flag on purpose as a feature.)
 - [ ] Demo accounts ready (admin, 1–2 coordinators, 2–3 students), each with a schedule that covers demo time.
       Passwords are written down privately, not on slides.

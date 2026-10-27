@@ -1,12 +1,13 @@
 // Companies and their geofence (a circle of `radius` meters around the
-// company's latitude/longitude where time-ins count as on-site).
+// company's location where time-ins count as on-site).
 import { useState } from 'react'
 import { api, describeError } from '../api'
 import { useLoad } from '../useLoad'
 import { Alert, Button, Card, Field, Loading, Modal, PageHeader } from '../components/ui'
+import LocationPicker from '../components/LocationPicker'
 
-const EMPTY = { name: '', address: '', latitude: '', longitude: '', geofence_radius_m: '150' }
-const mapsLink = (c) => `https://www.google.com/maps?q=${c.latitude},${c.longitude}`
+const EMPTY = { name: '', address: '', latitude: null, longitude: null, geofence_radius_m: '150' }
+const mapLink = (c) => `https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=18/${c.latitude}/${c.longitude}`
 
 export default function CompaniesPage() {
   const { data, error, loading, reload } = useLoad(() => api('/admin/companies'))
@@ -33,7 +34,8 @@ export default function CompaniesPage() {
                 <tr key={c.id}>
                   <td><strong>{c.name}</strong><div className="muted">{c.address ?? '—'}</div></td>
                   <td>
-                    <a href={mapsLink(c)} target="_blank" rel="noreferrer">{c.latitude.toFixed(5)}, {c.longitude.toFixed(5)}</a>
+                    <a href={mapLink(c)} target="_blank" rel="noreferrer">View on map</a>
+                    <div className="muted">{c.latitude.toFixed(5)}, {c.longitude.toFixed(5)}</div>
                   </td>
                   <td>{c.geofence_radius_m} m</td>
                   <td>{c.student_count}</td>
@@ -58,30 +60,31 @@ export default function CompaniesPage() {
 
 function CompanyModal({ company, onClose, onSaved }) {
   const [form, setForm] = useState(company
-    ? { ...company, address: company.address ?? '', latitude: String(company.latitude), longitude: String(company.longitude), geofence_radius_m: String(company.geofence_radius_m) }
+    ? { ...company, address: company.address ?? '', geofence_radius_m: String(company.geofence_radius_m) }
     : EMPTY)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const set = (name) => (e) => setForm({ ...form, [name]: e.target.value })
 
-  // Lets you paste "10.3304, 123.9057" (as copied from Google Maps) into the latitude box.
-  function pasteCoordinates(e) {
-    const match = e.clipboardData.getData('text').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/)
-    if (match) {
-      e.preventDefault()
-      setForm({ ...form, latitude: match[1], longitude: match[2] })
-    }
+  // From the map. A search result also fills in the address if it's still empty.
+  function pick({ latitude, longitude, address }) {
+    setForm((f) => ({ ...f, latitude, longitude, address: f.address.trim() || !address ? f.address : address }))
   }
 
   async function submit(e) {
     e.preventDefault()
+    if (form.latitude == null) {
+      setError('Pick the company location on the map.')
+      return
+    }
     setBusy(true)
     setError(null)
     const body = {
       name: form.name.trim(),
       address: form.address.trim() || null,
-      latitude: Number(form.latitude),
-      longitude: Number(form.longitude),
+      // 6 decimals is about 10 cm: more is just noise.
+      latitude: Number(form.latitude.toFixed(6)),
+      longitude: Number(form.longitude.toFixed(6)),
       geofence_radius_m: Number(form.geofence_radius_m),
     }
     try {
@@ -96,6 +99,7 @@ function CompanyModal({ company, onClose, onSaved }) {
 
   return (
     <Modal
+      wide
       title={company ? `Edit ${company.name}` : 'New company'}
       onClose={onClose}
       footer={<>
@@ -104,17 +108,21 @@ function CompanyModal({ company, onClose, onSaved }) {
       </>}
     >
       <form id="company-form" className="form" onSubmit={submit}>
-        <Field label="Name" value={form.name} onChange={set('name')} required />
-        <Field label="Address" value={form.address} onChange={set('address')} />
         <div className="form-grid">
-          <Field label="Latitude" type="number" step="any" min="-90" max="90" value={form.latitude} onChange={set('latitude')} onPaste={pasteCoordinates} required />
-          <Field label="Longitude" type="number" step="any" min="-180" max="180" value={form.longitude} onChange={set('longitude')} required />
+          <Field label="Name" value={form.name} onChange={set('name')} required />
+          <Field label="Geofence radius (meters)" type="number" min="10" max="5000" value={form.geofence_radius_m}
+            onChange={set('geofence_radius_m')} hint="Default 150 m. Bigger for large campuses or weak GPS indoors." required />
         </div>
-        <p className="field-hint">
-          Tip: in Google Maps, right-click the building, click the coordinates to copy them, then paste into Latitude.
-        </p>
-        <Field label="Geofence radius (meters)" type="number" min="10" max="5000" value={form.geofence_radius_m} onChange={set('geofence_radius_m')}
-          hint="Default 150 m. Make it bigger for large campuses or weak GPS indoors." required />
+        <div className="field">
+          <span className="field-label">Location</span>
+          <LocationPicker
+            latitude={form.latitude}
+            longitude={form.longitude}
+            radius={form.geofence_radius_m}
+            onPick={pick}
+          />
+        </div>
+        <Field label="Address" value={form.address} onChange={set('address')} hint="Filled in from the search; you can edit it." />
         <Alert type="error">{error}</Alert>
       </form>
     </Modal>
