@@ -275,3 +275,28 @@ test('attendance report for a date range', async () => {
   assert.strictEqual((await a('GET', `/reports/attendance?from=${daysAgo(1)}&to=${daysAgo(6)}`)).status, 400);
   assert.strictEqual((await a('GET', '/reports/attendance?from=2025-01-01&to=2026-06-30')).status, 400); // > 366 days
 });
+
+test('report includes overall progress and exports as CSV (safe for spreadsheets)', async () => {
+  const range = `from=${daysAgo(6)}&to=${daysAgo(1)}`;
+  const json = await as(coordA)('GET', `/reports/attendance?${range}&student_id=${flaggedStudent.id}`);
+  assert.strictEqual(json.body.students[0].progress.required_hours, 486);
+  assert.strictEqual(json.body.students[0].progress.rendered_hours, 8);
+
+  // A name a spreadsheet would run as a formula must come out as plain text.
+  await t.db.query(`UPDATE users SET full_name = '=HYPERLINK("x")' WHERE id = $1`, [flaggedStudent.id]);
+  const res = await fetch(`${t.baseUrl}/reports/attendance?${range}&format=csv`, {
+    headers: { authorization: `Bearer ${t.tokenFor(coordA)}` },
+  });
+  assert.strictEqual(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/csv/);
+  assert.match(res.headers.get('content-disposition'), /attendance-report_.*\.csv/);
+  // Check the raw bytes: fetch's res.text() silently drops a leading BOM.
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepStrictEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 BOM for Excel');
+  const text = new TextDecoder().decode(bytes);
+  const lines = text.trim().split('\r\n');
+  assert.match(lines[0], /^Student no\.,Name,Program,Company,Approved hours \(range\)/);
+  assert.strictEqual(lines.length, 1 + 3); // header + coordinator A's 3 students (not B's)
+  assert.ok(text.includes(`"'=HYPERLINK(""x"")"`)); // quoted, escaped and neutralized
+  assert.strictEqual(await auditCount('report_exported'), 1);
+});

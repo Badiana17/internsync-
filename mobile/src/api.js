@@ -62,7 +62,8 @@ async function fetchWithTimeout(url, options) {
   }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+// raw: true returns the response as plain text (e.g. a CSV file) instead of JSON.
+export async function api(path, { method = 'GET', body, raw = false } = {}) {
   if (!BASE_URL) {
     throw new ApiError('EXPO_PUBLIC_API_URL is not set. Add it to mobile/.env and restart Expo.');
   }
@@ -103,6 +104,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     clearTimeout(slowTimer);
     if (markedSlow) changeSlowCount(-1);
   }
+
+  if (raw && response.ok) return response.text();
 
   let data = {};
   try {
