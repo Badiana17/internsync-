@@ -1,7 +1,7 @@
 // Pending approvals: correction requests and flagged attendance records,
 // for the coordinator's own students. Approve or reject, with a note.
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
 import { formatDate, formatHours, formatTime } from '../../../src/time';
@@ -70,6 +70,7 @@ export default function Approvals() {
                 />
                 {r.rendered_hours != null ? <InfoRow label="Hours" value={`${formatHours(r.rendered_hours)} h`} /> : null}
                 <Flags flags={r.flags} />
+                <PunchLocations location={r.location} />
                 {r.still_open ? (
                   <Muted>Waiting for the student to time out before it can be reviewed.</Muted>
                 ) : (
@@ -103,6 +104,34 @@ function ReviewButtons({ onApprove, onReject }) {
   );
 }
 
+// "640 m" or "1.2 km"
+const formatDistance = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
+
+// How far from the company the student was at time-in/out, plus a map link
+// (OpenStreetMap route from that spot to the company, so both pins show).
+function PunchLocations({ location }) {
+  const company = location?.company;
+  if (!company) return null;
+  const describe = (punch) =>
+    punch ? `${formatDistance(punch.distance_m)} away (${punch.distance_m > company.radius_m ? 'outside' : 'inside'})` : 'No GPS';
+  const spot = location.time_in ?? location.time_out;
+  const mapUrl = spot
+    ? `https://www.openstreetmap.org/directions?route=${spot.latitude},${spot.longitude};${company.latitude},${company.longitude}`
+    : null;
+  return (
+    <>
+      <Muted>{`${company.name} area: ${company.radius_m} m radius`}</Muted>
+      <InfoRow label="Time-in spot" value={describe(location.time_in)} />
+      <InfoRow label="Time-out spot" value={describe(location.time_out)} />
+      {mapUrl ? (
+        <Pressable onPress={() => Linking.openURL(mapUrl)} accessibilityRole="link">
+          <Text style={styles.link}>View on map ›</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
+
 function Segment({ label, active, onPress }) {
   return (
     <Pressable onPress={onPress} style={[styles.segmentItem, active && styles.segmentActive]}>
@@ -118,5 +147,6 @@ const styles = StyleSheet.create({
   segmentText: { fontWeight: '600', color: colors.muted },
   segmentTextActive: { color: colors.text },
   reason: { fontSize: 14, color: colors.text, fontStyle: 'italic' },
+  link: { fontSize: 14, fontWeight: '600', color: colors.primary },
   buttons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
 });

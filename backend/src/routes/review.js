@@ -19,6 +19,7 @@ const { correctedRecordFlags, formatRecord } = require('../services/attendance')
 const { formatCorrection } = require('../services/corrections');
 const { notifySafely } = require('../services/push');
 const { formatDateLabel } = require('../services/time');
+const { distanceMeters } = require('../services/geo');
 
 // Notification to the student after a review. (Sent after the change is saved.)
 function reviewNotice(request, approved) {
@@ -70,13 +71,24 @@ router.get('/corrections', async (req, res) => {
   });
 });
 
+// Where the student was at time-in/out and how far from the company (meters).
+// null = no GPS for that punch. Lets the coordinator judge a geofence flag.
+function punchLocation(lat, lng, r) {
+  if (lat == null) return null;
+  const distance_m = r.company_lat == null ? null : Math.round(distanceMeters(lat, lng, r.company_lat, r.company_lng));
+  return { latitude: lat, longitude: lng, distance_m };
+}
+
 // GET /review/flagged: records waiting for review (outside geofence, no GPS, unscheduled).
 router.get('/flagged', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT ar.*, u.full_name AS student_name
+    `SELECT ar.*, u.full_name AS student_name,
+            c.name AS company_name, c.latitude AS company_lat, c.longitude AS company_lng,
+            c.geofence_radius_m
        FROM attendance_records ar
        JOIN student_profiles sp ON sp.user_id = ar.student_id
        JOIN users u ON u.id = ar.student_id
+       LEFT JOIN companies c ON c.id = sp.company_id
       WHERE sp.coordinator_id = $1 AND ar.status = 'pending'
       ORDER BY ar.work_date, ar.time_in`,
     [req.user.id],
@@ -87,6 +99,13 @@ router.get('/flagged', async (req, res) => {
       student_id: r.student_id,
       student_name: r.student_name,
       still_open: r.time_out == null, // can be reviewed once the student times out
+      location: {
+        company: r.company_lat == null ? null : {
+          name: r.company_name, latitude: r.company_lat, longitude: r.company_lng, radius_m: r.geofence_radius_m,
+        },
+        time_in: punchLocation(r.in_lat, r.in_lng, r),
+        time_out: punchLocation(r.out_lat, r.out_lng, r),
+      },
     })),
   });
 });

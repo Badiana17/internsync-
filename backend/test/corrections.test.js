@@ -237,9 +237,20 @@ test('coordinator approves or rejects flagged attendance with a note', async () 
   const open = await insertRecord(flaggedStudent, manilaDate(), { outTime: null, status: 'pending', flags: ['no_location'] });
   const a = as(coordA);
 
+  // The outside record timed in ~667 m north of Test Co and timed out with no GPS.
+  await t.db.query('UPDATE attendance_records SET in_lat = 10.3364, in_lng = 123.9057 WHERE id = $1', [outside.id]);
+
   const flagged = (await a('GET', '/review/flagged')).body.records.filter((r) => r.student_id === flaggedStudent.id);
   assert.deepStrictEqual(flagged.map((r) => r.id), [outside.id, noGps.id, open.id]);
   assert.strictEqual(flagged.find((r) => r.id === open.id).still_open, true);
+
+  // The coordinator sees where the student was and how far from the company.
+  const where = flagged.find((r) => r.id === outside.id).location;
+  assert.deepStrictEqual(where.company, { name: 'Test Co', latitude: 10.3304, longitude: 123.9057, radius_m: 150 });
+  assert.strictEqual(where.time_in.latitude, 10.3364);
+  assert.ok(where.time_in.distance_m > 660 && where.time_in.distance_m < 675);
+  assert.strictEqual(where.time_out, null);
+  assert.strictEqual(flagged.find((r) => r.id === noGps.id).location.time_in, null);
 
   const approved = await a('POST', `/review/attendance/${outside.id}/approve`, { note: 'Was at a client site.' });
   assert.strictEqual(approved.status, 200);
