@@ -111,6 +111,7 @@ function formatRecord(r) {
 
 module.exports = {
   REVIEW_FLAGS,
+  LATE_GRACE_MINUTES,
   checkLocation,
   evaluateTimeIn,
   evaluateTimeOut,

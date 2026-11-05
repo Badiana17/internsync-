@@ -203,6 +203,13 @@ test('admin dashboard summary', async () => {
   assert.strictEqual(typeof counts.pending_corrections, 'number');
   assert.strictEqual(res.body.recent_activity.length, 8);
   assert.strictEqual(res.body.last_backup, null);
+  // Attendance overview: today's counts and the last 7 days.
+  const { attendance } = res.body;
+  assert.strictEqual(typeof attendance.today.timed_in, 'number');
+  assert.ok(Array.isArray(attendance.today.students));
+  assert.strictEqual(attendance.daily.length, 7);
+  assert.strictEqual(attendance.daily.at(-1).date, res.body.today);
+  assert.strictEqual(attendance.daily.at(-1).absent, null);
 });
 
 test('audit logs cannot be changed or deleted, even with direct SQL', async () => {

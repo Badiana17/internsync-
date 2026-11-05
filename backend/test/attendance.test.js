@@ -224,6 +224,42 @@ test('progress counts only approved records, with the 8-hour daily cap', async (
   assert.strictEqual((await as(otherCoordinator)('GET', '/students')).body.students.length, 0);
 });
 
+test('the Today screen gets the company area; the calendar shows one status per day', async () => {
+  const s = await makeStudent('calendar.student'); // scheduled every day
+  const api = as(s);
+  const today = manilaDate();
+
+  const { body } = await api('GET', '/me/today');
+  assert.deepStrictEqual(body.company, { name: 'Test Co', ...AT_COMPANY, radius_m: 150 });
+
+  // Yesterday approved, the day before pending, nothing 3 days ago (absent).
+  const insert = (date, status) =>
+    t.db.query(
+      `INSERT INTO attendance_records (student_id, work_date, time_in, time_out, status, rendered_minutes)
+       VALUES ($1, $2, $3, $4, $5, 480)`,
+      [s.id, date, manilaDateTime(date, '08:00'), manilaDateTime(date, '17:00'), status],
+    );
+  await insert(addDays(today, -1), 'approved');
+  await insert(addDays(today, -2), 'pending');
+
+  const statusOn = async (date) => {
+    const res = await api('GET', `/me/calendar?month=${date.slice(0, 7)}`);
+    assert.strictEqual(res.status, 200);
+    return res.body.days.find((d) => d.date === date).status;
+  };
+  assert.strictEqual(await statusOn(today), 'today');
+  assert.strictEqual(await statusOn(addDays(today, -1)), 'approved');
+  assert.strictEqual(await statusOn(addDays(today, -2)), 'pending');
+  assert.strictEqual(await statusOn(addDays(today, -3)), 'absent');
+
+  // Default month = this month, every day of it.
+  const thisMonth = await api('GET', '/me/calendar');
+  assert.strictEqual(thisMonth.body.month, today.slice(0, 7));
+  assert.strictEqual(thisMonth.body.days[0].date, `${today.slice(0, 7)}-01`);
+  assert.strictEqual((await api('GET', '/me/calendar?month=2026-13')).status, 400);
+  assert.strictEqual((await as(coordinator)('GET', '/me/calendar')).status, 403);
+});
+
 test('admin manages holidays; a time-in on a holiday is flagged unscheduled', async () => {
   const today = manilaDate();
   const created = await as(admin)('POST', '/admin/holidays', { date: today, name: 'Test Holiday' });

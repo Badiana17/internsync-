@@ -159,3 +159,72 @@ test('projected completion date follows the schedule in effect on each day', () 
   assert.strictEqual(hours.projectCompletionDate({ remainingMinutes: 0, schedules: [DAY_SHIFT], holidays: [], startDate: MON }), null);
   assert.strictEqual(hours.projectCompletionDate({ remainingMinutes: 60, schedules: [], holidays: [], startDate: MON }), null);
 });
+
+test('behind schedule: expected hours up to yesterday vs approved hours', () => {
+  // OJT starts Mon Oct 26; today is Fri Oct 30, so Mon-Thu are expected (4 x 8h = 32h).
+  const schedules = [{ ...DAY_SHIFT, effective_from: MON }];
+  const today = '2026-10-30';
+  assert.strictEqual(hours.expectedMinutesToDate({ schedules, holidays: [], today }), 32 * 60);
+  // A holiday on Wed is not expected.
+  assert.strictEqual(hours.expectedMinutesToDate({ schedules, holidays: ['2026-10-28'], today }), 24 * 60);
+
+  const summary = (records) => hours.progressSummary({ requiredHours: 486, records, schedules, holidays: [], today });
+
+  // Worked Mon-Wed, absent Thu: 8h behind -> flagged.
+  const absentThu = summary([rec(MON, '08:00', '17:00'), rec(TUE, '08:00', '17:00'), rec('2026-10-28', '08:00', '17:00')]);
+  assert.strictEqual(absentThu.expected_hours, 32);
+  assert.strictEqual(absentThu.behind_hours, 8);
+  assert.strictEqual(absentThu.behind_schedule, true);
+
+  // Every day worked, one day 2h short: behind, but under the half-day alert.
+  const shortDay = summary([
+    rec(MON, '08:00', '17:00'), rec(TUE, '08:00', '17:00'), rec('2026-10-28', '08:00', '17:00'), rec('2026-10-29', '08:00', '15:00'),
+  ]);
+  assert.strictEqual(shortDay.behind_hours, 2);
+  assert.strictEqual(shortDay.behind_schedule, false);
+
+  // A pending (flagged) day doesn't count yet, so it still shows as behind.
+  const pendingThu = summary([
+    rec(MON, '08:00', '17:00'), rec(TUE, '08:00', '17:00'), rec('2026-10-28', '08:00', '17:00'), rec('2026-10-29', '08:00', '17:00', 'pending'),
+  ]);
+  assert.strictEqual(pendingThu.behind_hours, 8);
+
+  // Never expected to exceed the required hours.
+  const tiny = hours.progressSummary({ requiredHours: 10, records: [], schedules, holidays: [], today });
+  assert.strictEqual(tiny.expected_hours, 10);
+  // No schedule yet: nothing expected.
+  assert.strictEqual(hours.progressSummary({ requiredHours: 486, records: [], schedules: [], holidays: [], today }).behind_hours, 0);
+});
+
+test('calendar: one status per day', () => {
+  const schedules = [{ ...DAY_SHIFT, effective_from: MON }];
+  const days = hours.calendarDays({
+    records: [
+      { work_date: MON, status: 'superseded' }, // corrected: its correction is what shows
+      { work_date: MON, status: 'approved' },
+      { work_date: TUE, status: 'pending' },
+      { work_date: '2026-10-28', status: 'incomplete' },
+    ],
+    schedules,
+    holidays: [{ date: '2026-10-29', name: 'Test Holiday' }],
+    from: '2026-10-25', // Sunday, before the OJT started
+    to: '2026-11-03',
+    today: '2026-11-02',
+  });
+  assert.deepStrictEqual(
+    days.map((d) => [d.date, d.status]),
+    [
+      ['2026-10-25', 'off'],
+      ['2026-10-26', 'approved'],
+      ['2026-10-27', 'pending'],
+      ['2026-10-28', 'incomplete'],
+      ['2026-10-29', 'holiday'],
+      ['2026-10-30', 'absent'], // scheduled Friday, no record
+      ['2026-10-31', 'off'], // weekend
+      ['2026-11-01', 'off'],
+      ['2026-11-02', 'today'],
+      ['2026-11-03', 'scheduled'],
+    ],
+  );
+  assert.strictEqual(days[4].holiday, 'Test Holiday');
+});

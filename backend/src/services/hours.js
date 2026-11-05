@@ -8,6 +8,7 @@ const LUNCH_DEDUCTION_MINUTES = 60;
 const LUNCH_THRESHOLD_MINUTES = 5 * 60; // lunch is deducted only if raw duration is MORE than 5 hours
 const DAILY_CAP_MINUTES = 8 * 60;
 const MAX_PROJECTION_DAYS = 3 * 365; // stop looking after 3 years (e.g. no workdays at all)
+const BEHIND_ALERT_MINUTES = 4 * 60; // "behind schedule" once the student is half a day short or more
 
 const minutesBetween = (from, to) => Math.floor((new Date(to) - new Date(from)) / 60_000);
 
@@ -127,11 +128,29 @@ function projectCompletionDate({ remainingMinutes, schedules, holidays, startDat
   return null;
 }
 
+// Minutes the student would have by now if they worked every scheduled shift:
+// one full shift for each scheduled, non-holiday workday from the first
+// schedule up to YESTERDAY (today isn't over yet). schedules: oldest first.
+function expectedMinutesToDate({ schedules, holidays, today }) {
+  if (!schedules.length) return 0;
+  const holidaySet = new Set(holidays);
+  let total = 0;
+  for (let d = schedules[0].effective_from; d < today; d = addDays(d, 1)) {
+    const schedule = scheduleForDate(schedules, d);
+    if (isWorkday(schedule, d) && !holidaySet.has(d)) total += shiftMinutes(schedule);
+  }
+  return total;
+}
+
 // Everything the progress screen needs.
-// records: the student's attendance rows; holidays: 'YYYY-MM-DD' strings.
+// records: the student's attendance rows; holidays: 'YYYY-MM-DD' strings
+// (past ones too: they matter for "behind schedule").
 function progressSummary({ requiredHours, records, schedules, holidays, today }) {
   const approved = approvedMinutes(records);
   const remaining = Math.max(0, requiredHours * 60 - approved);
+  // Never expect more than the required hours (a student who finished isn't "behind").
+  const expected = Math.min(expectedMinutesToDate({ schedules, holidays, today }), requiredHours * 60);
+  const behind = Math.max(0, expected - approved);
   // If today's shift is already finished, the projection starts tomorrow;
   // otherwise today still counts as a workday.
   const doneToday = records.some((r) => r.work_date === today && r.time_out != null);
@@ -141,6 +160,9 @@ function progressSummary({ requiredHours, records, schedules, holidays, today })
     remaining_hours: minutesToHours(remaining),
     progress_percent: progressPercent(approved, requiredHours),
     pending_review_hours: minutesToHours(pendingMinutes(records)),
+    expected_hours: minutesToHours(expected),
+    behind_hours: minutesToHours(behind),
+    behind_schedule: behind >= BEHIND_ALERT_MINUTES,
     completed: remaining === 0,
     projected_completion_date: projectCompletionDate({
       remainingMinutes: remaining,
@@ -181,8 +203,36 @@ function rangeSummary({ records, schedules, holidays, from, to, today }) {
   };
 }
 
+// The status of each day from `from` to `to` (inclusive), for the History calendar.
+// A day with records shows its best record: approved > pending > incomplete > rejected
+// (superseded originals are ignored; their correction is the record that counts).
+// A day without records is: holiday, absent (a past scheduled workday), today,
+// scheduled (a future workday), or off. Absent matches rangeSummary().
+// holidays: [{ date, name }]
+const RECORD_PRIORITY = ['approved', 'pending', 'incomplete', 'rejected'];
+
+function calendarDays({ records, schedules, holidays, from, to, today }) {
+  const holidayNames = new Map(holidays.map((h) => [h.date, h.name]));
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const statuses = records.filter((r) => r.work_date === d).map((r) => r.status);
+    const best = RECORD_PRIORITY.find((s) => statuses.includes(s));
+    const holiday = holidayNames.get(d) ?? null;
+    const workday = isWorkday(scheduleForDate(schedules, d), d) && !holiday;
+    let status;
+    if (best) status = best;
+    else if (holiday) status = 'holiday';
+    else if (!workday) status = 'off';
+    else if (d < today) status = 'absent';
+    else status = d === today ? 'today' : 'scheduled';
+    days.push({ date: d, status, holiday });
+  }
+  return days;
+}
+
 module.exports = {
   DAILY_CAP_MINUTES,
+  BEHIND_ALERT_MINUTES,
   dayMinutes,
   renderedMinutes,
   approvedMinutes,
@@ -194,6 +244,8 @@ module.exports = {
   shiftTimes,
   shiftMinutes,
   projectCompletionDate,
+  expectedMinutesToDate,
   progressSummary,
   rangeSummary,
+  calendarDays,
 };

@@ -105,7 +105,9 @@ async function seed() {
     };
     const today = manilaDate();
     const historyStart = addDays(today, -21); // about 3 weeks back
-    const scheduleStart = addDays(today, -28);
+    // The OJT (first schedule) starts the same day as the history, so a fresh
+    // seed isn't "behind schedule" for days nobody was meant to attend.
+    const scheduleStart = historyStart;
 
     await client.query('BEGIN'); // all or nothing
 

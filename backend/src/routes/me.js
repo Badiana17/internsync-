@@ -7,8 +7,8 @@ const { authenticate, requireRole, requireSetupComplete } = require('../middlewa
 const { parse, validateBody, dateString, timeString } = require('../middleware/validate');
 const { HttpError } = require('../middleware/errors');
 const { writeAudit } = require('../services/audit');
-const { manilaDate } = require('../services/time');
-const { scheduleForDate, isWorkday } = require('../services/hours');
+const { manilaDate, addDays } = require('../services/time');
+const { scheduleForDate, isWorkday, calendarDays } = require('../services/hours');
 const { loadSchedules, formatSchedule } = require('../services/schedules');
 const { loadProgress } = require('../services/progress');
 const { formatRecord } = require('../services/attendance');
@@ -33,14 +33,52 @@ router.get('/today', async (req, res) => {
     [req.user.id, today],
   );
   const open = records.find((r) => r.time_out == null && OPEN_STATUSES.includes(r.status));
+  // The company area, so the app can show "you're inside / outside" BEFORE time-in.
+  // (That check runs on the phone and sends nothing; the server still decides at time-in.)
+  const { rows: [company] } = await pool.query(
+    `SELECT c.name, c.latitude, c.longitude, c.geofence_radius_m
+       FROM student_profiles sp JOIN companies c ON c.id = sp.company_id
+      WHERE sp.user_id = $1`,
+    [req.user.id],
+  );
 
   res.json({
     today,
     holiday: holiday?.name ?? null,
     is_workday: isWorkday(schedule, today) && !holiday,
     schedule: formatSchedule(schedule),
+    company: company
+      ? { name: company.name, latitude: company.latitude, longitude: company.longitude, radius_m: company.geofence_radius_m }
+      : null,
     open_record: open ? formatRecord(open) : null,
     records: records.filter((r) => r.work_date === today).map(formatRecord),
+  });
+});
+
+const monthSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.').optional(),
+});
+
+// GET /me/calendar?month=2026-11 (default: this month): one status per day,
+// for the History calendar (see calendarDays in services/hours.js).
+router.get('/calendar', async (req, res) => {
+  const today = manilaDate();
+  const { month = today.slice(0, 7) } = parse(monthSchema, req.query);
+  const from = `${month}-01`;
+  const to = addDays(`${addDays(from, 31).slice(0, 7)}-01`, -1); // last day of the month
+  const { rows: records } = await pool.query(
+    'SELECT work_date, status FROM attendance_records WHERE student_id = $1 AND work_date BETWEEN $2 AND $3',
+    [req.user.id, from, to],
+  );
+  const { rows: holidays } = await pool.query(
+    'SELECT date, name FROM holidays WHERE date BETWEEN $1 AND $2',
+    [from, to],
+  );
+  const schedules = await loadSchedules(pool, req.user.id);
+  res.json({
+    month,
+    today,
+    days: calendarDays({ records, schedules, holidays, from, to, today }),
   });
 });
 

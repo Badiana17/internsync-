@@ -2,7 +2,8 @@
 const express = require('express');
 const { pool } = require('../db');
 const { authenticate, requireRole, requireSetupComplete } = require('../middleware/auth');
-const { manilaDate } = require('../services/time');
+const { manilaDate, addDays } = require('../services/time');
+const { attendanceOverview } = require('../services/overview');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'), requireSetupComplete);
@@ -53,10 +54,41 @@ router.get('/', async (req, res) => {
   res.json({
     today,
     counts,
+    attendance: await loadOverview(today),
     upcoming_holidays: upcomingHolidays,
     recent_activity: recentActivity,
     last_backup: lastBackup ?? null,
   });
 });
+
+const OVERVIEW_DAYS = 7;
+
+// Today's attendance and the last 7 days, for every active student.
+async function loadOverview(today) {
+  const from = addDays(today, -(OVERVIEW_DAYS - 1));
+  const { rows: students } = await pool.query(
+    `SELECT u.id, u.full_name FROM users u JOIN roles r ON r.id = u.role_id
+      WHERE r.name = 'student' AND u.is_active ORDER BY u.full_name`,
+  );
+  const { rows: schedules } = await pool.query(
+    'SELECT * FROM schedules WHERE student_id = ANY($1) ORDER BY effective_from',
+    [students.map((s) => s.id)],
+  );
+  const { rows: records } = await pool.query(
+    `SELECT student_id, work_date, status, time_in, time_out FROM attendance_records
+      WHERE work_date BETWEEN $1 AND $2 AND status <> 'superseded'`,
+    [from, today],
+  );
+  const { rows: holidays } = await pool.query('SELECT date FROM holidays WHERE date BETWEEN $1 AND $2', [from, today]);
+
+  return attendanceOverview({
+    students: students.map((s) => ({ ...s, schedules: schedules.filter((x) => x.student_id === s.id) })),
+    records,
+    holidays: holidays.map((h) => h.date),
+    today,
+    now: new Date(),
+    days: OVERVIEW_DAYS,
+  });
+}
 
 module.exports = router;

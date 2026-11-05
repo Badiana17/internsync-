@@ -13,8 +13,8 @@ async function loadProgress(db, studentId, today = manilaDate()) {
     'SELECT work_date, status, time_in, time_out FROM attendance_records WHERE student_id = $1',
     [studentId],
   );
-  // Only today and later matter for the projection.
-  const { rows: holidays } = await db.query('SELECT date FROM holidays WHERE date >= $1', [today]);
+  // Past holidays matter for "behind schedule", future ones for the projection.
+  const { rows: holidays } = await db.query('SELECT date FROM holidays');
 
   return progressSummary({
     requiredHours: profile.required_hours,
