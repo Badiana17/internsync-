@@ -29,6 +29,28 @@ export const statusColors = {
   superseded: { fg: colors.muted, bg: colors.border, label: 'Replaced by correction' },
 };
 
+// History calendar: one icon + color per day (shape AND color, so it still
+// reads for color-blind users). Days with no icon are rest days or future days.
+export const calendarStatus = {
+  approved: { icon: 'checkmark-circle', color: '#0ca30c', label: 'Present' },
+  pending: { icon: 'alert-circle', color: '#fab219', label: 'Waiting for review' },
+  incomplete: { icon: 'alert-circle', color: '#fab219', label: 'No time-out (file a correction)' },
+  rejected: { icon: 'close-circle', color: '#d03b3b', label: 'Rejected' },
+  absent: { icon: 'close-circle', color: '#d03b3b', label: 'Absent' },
+  holiday: { icon: 'star', color: colors.primary, label: 'Holiday' },
+  today: { icon: null, label: 'Today' },
+  scheduled: { icon: null, label: 'Scheduled workday' },
+  off: { icon: null, label: 'No work scheduled' },
+};
+
+// The legend under the calendar (pending and incomplete share one look).
+export const calendarLegend = [
+  ['checkmark-circle', '#0ca30c', 'Present'],
+  ['alert-circle', '#fab219', 'Needs review / no time-out'],
+  ['close-circle', '#d03b3b', 'Absent / rejected'],
+  ['star', colors.primary, 'Holiday'],
+];
+
 export const flagLabels = {
   late: 'Late',
   undertime: 'Undertime',

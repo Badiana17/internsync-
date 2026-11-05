@@ -1,6 +1,8 @@
-// The coordinator's assigned students, with progress bars.
+// The coordinator's assigned students, with progress bars and a
+// "behind schedule / on track" badge.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
 import { formatHours } from '../../../src/time';
@@ -36,6 +38,7 @@ export default function MyStudents() {
             <Muted>
               {formatHours(p.rendered_hours)} of {p.required_hours} h · {formatHours(p.remaining_hours)} h left
             </Muted>
+            <Pace progress={p} />
             {waiting > 0 ? (
               <Text style={styles.waiting}>
                 {waiting} item{waiting > 1 ? 's' : ''} waiting for your review
@@ -48,7 +51,32 @@ export default function MyStudents() {
   );
 }
 
+// "Behind schedule" (half a day short or more, compared with every scheduled
+// shift up to yesterday) or "On track". Only approved hours count.
+function Pace({ progress: p }) {
+  if (p.completed || p.expected_hours === 0) return null;
+  const behind = p.behind_schedule;
+  return (
+    <View style={[styles.pace, { backgroundColor: behind ? colors.warningSoft : colors.successSoft }]}>
+      <Ionicons name={behind ? 'warning' : 'checkmark-circle'} size={16} color={behind ? colors.warning : colors.success} />
+      <Text style={styles.paceText}>
+        {behind ? `${formatHours(p.behind_hours)} h behind schedule` : 'On track'}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  pace: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  paceText: { fontSize: 13, fontWeight: '700', color: colors.text },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,

@@ -17,7 +17,8 @@ export default function CorrectionForm() {
   const missingTimeOut = hasRecord && !params.timeOut;
   const today = manilaToday();
 
-  const [date, setDate] = useState(ymdToPicker(hasRecord ? params.workDate : addDays(today, -1)));
+  // A missing day can come pre-filled from the History calendar (workDate without recordId).
+  const [date, setDate] = useState(ymdToPicker(params.workDate || addDays(today, -1)));
   const [fixIn, setFixIn] = useState(!hasRecord);
   const [fixOut, setFixOut] = useState(!hasRecord || missingTimeOut);
   const [timeIn, setTimeIn] = useState(hasRecord ? isoToPicker(params.timeIn) : ymdToPicker(today, '08:00'));

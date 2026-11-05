@@ -9,6 +9,8 @@ import { confirm } from '../../../src/confirm';
 import { formatDate, formatHours, formatShiftTime, formatTime } from '../../../src/time';
 import ProgressRing from '../../../src/components/ProgressRing';
 import RecordItem from '../../../src/components/RecordItem';
+import LocationCheck from '../../../src/components/LocationCheck';
+import ElapsedTimer from '../../../src/components/ElapsedTimer';
 import { Button, Card, InfoRow, Loading, Muted, Notice, Screen, Subtitle, Title } from '../../../src/components/ui';
 import { spacing } from '../../../src/theme';
 
@@ -19,6 +21,12 @@ export default function StudentDashboard() {
   });
   const [busy, setBusy] = useState(null); // null | 'location' | 'saving'
   const [result, setResult] = useState(null); // { type, text } after time in/out
+  const [checkKey, setCheckKey] = useState(0); // bump to re-check "inside / outside"
+
+  function refreshAll() {
+    setCheckKey((k) => k + 1);
+    refresh();
+  }
 
   async function punch() {
     const action = data.open_record ? 'time-out' : 'time-in';
@@ -46,6 +54,7 @@ export default function StudentDashboard() {
       setResult({ type: 'error', text: err.message });
     } finally {
       setBusy(null);
+      setCheckKey((k) => k + 1);
       reload();
     }
   }
@@ -60,11 +69,11 @@ export default function StudentDashboard() {
     );
   }
 
-  const { today, holiday, is_workday: isWorkday, schedule, open_record: open, records, progress } = data;
+  const { today, holiday, is_workday: isWorkday, schedule, company, open_record: open, records, progress } = data;
   const doneToday = records.filter((r) => r.time_out);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen refreshing={refreshing} onRefresh={refreshAll}>
       {error ? <Notice type="error">{error}</Notice> : null}
 
       <Card>
@@ -86,6 +95,9 @@ export default function StudentDashboard() {
           }
         />
       </Card>
+
+      {open ? <ElapsedTimer timeIn={open.time_in} shiftEnd={schedule?.shift_end} /> : null}
+      {company ? <LocationCheck company={company} refreshKey={checkKey} /> : null}
 
       <Button
         big

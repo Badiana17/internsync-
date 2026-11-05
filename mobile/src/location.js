@@ -13,13 +13,20 @@ function withTimeout(promise, ms) {
   ]);
 }
 
-export async function getCurrentLocation() {
+// preferRecent: use a position from the last 2 minutes if the phone has one
+// (instant, and no "turn on Location Accuracy" pop-up). Only for the Today
+// screen's inside/outside preview; time-in/out always asks for a fresh fix.
+export async function getCurrentLocation({ preferRecent = false } = {}) {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') {
     return { location: null, problem: 'Location permission is not allowed for InternSync.' };
   }
   if (!(await Location.hasServicesEnabledAsync())) {
     return { location: null, problem: 'Location (GPS) is turned off on this phone.' };
+  }
+  if (preferRecent) {
+    const recent = await Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 100 });
+    if (recent) return { location: { latitude: recent.coords.latitude, longitude: recent.coords.longitude } };
   }
 
   try {
