@@ -16,6 +16,13 @@
   --card: #ffffff;
   --sidebar: #0f172a;
   --radius: 10px;
+  /* Chart status colors (present / needs review / absent). Always shown with a
+     legend, tooltip and table, never color alone. */
+  --chart-good: #0ca30c;
+  --chart-warning: #fab219;
+  --chart-critical: #d03b3b;
+  --chart-grid: #e2e8f0;
+  --chart-axis: #cbd5e1;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -81,6 +88,36 @@ code { font-family: ui-monospace, Consolas, monospace; }
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { padding: 9px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; }
 .list li:last-child { border-bottom: none; }
+
+/* ---------- Dashboard: today + chart ---------- */
+.mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.mini-stat { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.mini-stat .stat-value { font-size: 22px; }
+.today-list { max-height: 260px; overflow-y: auto; }
+.today-list li { align-items: center; flex-wrap: wrap; }
+
+.chart { display: flex; flex-direction: column; gap: 10px; }
+.chart-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.chart-swatch { width: 12px; height: 12px; border-radius: 3px; }
+.chart-plot { position: relative; }
+.chart-plot svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-baseline { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-tick { font-size: 14px; fill: var(--muted); }
+.chart-column { cursor: default; outline: none; }
+.chart-column.is-active path, .chart-column.is-active rect:not([fill="transparent"]) { filter: brightness(1.08); }
+.chart-column:focus-visible rect[fill="transparent"] { stroke: var(--primary); stroke-width: 2; rx: 6; }
+.chart-tooltip {
+  position: absolute; top: 0; transform: translate(-50%, calc(-100% + 8px)); pointer-events: none;
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12); font-size: 13px; white-space: nowrap; z-index: 2;
+}
+.chart-tooltip-title { font-weight: 700; margin-bottom: 4px; }
+.chart-tooltip-row { display: flex; align-items: center; gap: 6px; }
+.chart-key { width: 12px; height: 2px; border-radius: 1px; }
+.chart-table summary { cursor: pointer; font-size: 14px; color: var(--primary); font-weight: 500; }
+.chart-table table { margin-top: 8px; }
 
 /* ---------- Forms ---------- */
 .form { display: flex; flex-direction: column; gap: 14px; }

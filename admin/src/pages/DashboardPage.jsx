@@ -1,8 +1,29 @@
 import { Link } from 'react-router'
 import { api } from '../api'
 import { useLoad } from '../useLoad'
-import { formatDate, formatDateTime, humanize } from '../time'
-import { Alert, Card, Loading, PageHeader } from '../components/ui'
+import { formatDate, formatDateTime, formatShift, formatTime, humanize } from '../time'
+import { Alert, Badge, Card, Loading, PageHeader } from '../components/ui'
+import AttendanceChart from '../components/AttendanceChart'
+
+// Today's list: who needs attention first.
+const TODAY_ORDER = { late: 0, not_yet: 1, timed_in: 2, done: 3 }
+
+function TodayBadge({ s }) {
+  const shift = s.shift_start ? ` · shift ${formatShift(s.shift_start)}` : ' · not scheduled'
+  if (s.status === 'timed_in') return <Badge color="green">Timed in {formatTime(s.time_in)}</Badge>
+  if (s.status === 'done') return <Badge color="gray">Done for today</Badge>
+  if (s.status === 'late') return <Badge color="red">Late, not in yet{shift}</Badge>
+  return <Badge color="amber">Not yet{shift}</Badge>
+}
+
+function MiniStat({ value, label, warn = false }) {
+  return (
+    <div className={`mini-stat${warn ? ' stat-warn' : ''}`}>
+      <div className="stat-value">{value}</div>
+      <div className="stat-label">{label}</div>
+    </div>
+  )
+}
 
 export default function DashboardPage() {
   const { data, error, loading } = useLoad(() => api('/admin/dashboard'))
@@ -10,6 +31,8 @@ export default function DashboardPage() {
   if (loading && !data) return <Loading />
   if (!data) return <Alert type="error">{error}</Alert>
   const c = data.counts
+  const today = data.attendance.today
+  const todayList = [...today.students].sort((a, b) => TODAY_ORDER[a.status] - TODAY_ORDER[b.status])
 
   const stats = [
     { label: 'Active students', value: c.active_students },
@@ -30,6 +53,30 @@ export default function DashboardPage() {
     <>
       <PageHeader title="Dashboard" subtitle={formatDate(data.today)} />
       <Alert type="error">{error}</Alert>
+
+      <div className="grid-2">
+        <Card title="Today's attendance">
+          <div className="mini-stats">
+            <MiniStat value={today.timed_in} label="Timed in now" />
+            <MiniStat value={today.done} label="Done for today" />
+            <MiniStat value={today.late} label="Late, not in yet" warn={today.late > 0} />
+            <MiniStat value={today.not_yet} label="Shift not started" />
+          </div>
+          {todayList.length === 0 ? <p className="muted">Nobody is scheduled today.</p> : null}
+          <ul className="list today-list">
+            {todayList.map((s) => (
+              <li key={s.student_id}>
+                <Link to={`/users/${s.student_id}`}>{s.full_name}</Link>
+                <TodayBadge s={s} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card title="Last 7 days">
+          <AttendanceChart daily={data.attendance.daily} />
+        </Card>
+      </div>
 
       <div className="stats">
         {stats.map((s) => {

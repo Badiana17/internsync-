@@ -24,6 +24,12 @@ export function formatDate(ymd) {
   })
 }
 
+// '08:00' (a schedule's clock time) -> "8:00 AM"
+export function formatShift(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+
 export function manilaToday() {
   return ymdFormat.format(new Date())
 }
