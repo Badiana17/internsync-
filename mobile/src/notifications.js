@@ -68,7 +68,14 @@ export async function registerForPushNotifications() {
     await api('/push-tokens', { method: 'POST', body: { token } });
     status = { enabled: true, message: 'On. You will get reminders and updates on this phone.' };
   } catch (err) {
-    status = { enabled: false, message: `Could not turn on notifications: ${err.message}` };
+    // An APK built without Firebase (google-services.json) can't get a push token.
+    const notSetUp = /firebase|googleServicesFile/i.test(err.message);
+    status = {
+      enabled: false,
+      message: notSetUp
+        ? 'Push notifications are not set up in this version of the app yet. Everything else works normally.'
+        : `Could not turn on notifications: ${err.message}`,
+    };
   }
   return status;
 }

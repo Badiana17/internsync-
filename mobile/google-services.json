@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "831421986521",
+    "project_id": "internsync-f843c",
+    "storage_bucket": "internsync-f843c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:831421986521:android:5514ff01dd7a4ea7ee30c8",
+        "android_client_info": {
+          "package_name": "com.internsync.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2TDfO_Q3libVkx6IkANiUfB6Noo-PwWQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -12,8 +12,9 @@
     },
     "android": {
       "package": "com.internsync.mobile",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#2563EB",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -33,7 +34,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "InternSync uses your location only when you time in or time out, to check that you are at your company."
+          "locationWhenInUsePermission": "InternSync uses your location to show if you are at your company. It is sent only when you time in or time out."
         }
       ],
       [
