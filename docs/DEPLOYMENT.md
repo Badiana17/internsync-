@@ -194,6 +194,27 @@ They then run by themselves: the backup daily at 02:00 Manila, and the jobs ever
 > The API URL is built into the APK. If it changes, rebuild. Only the backend and admin redeploy
 > automatically when you push.
 
+### 7b. Local build (Android Studio / Gradle) with our own signing key
+
+The APK we hand out is built on the team laptop instead of EAS:
+
+1. Set `EXPO_PUBLIC_API_URL=<API_URL>` in `mobile/.env`.
+2. In `mobile/android`: `gradlew app:createBundleReleaseJsAndAssets --rerun app:assembleRelease`
+   (the `--rerun` makes sure the new URL is bundled). The APK is
+   `mobile/android/app/build/outputs/apk/release/app-release.apk`.
+3. Set `mobile/.env` back to `http://localhost:3000` for local testing.
+
+**Signing key.** Release builds are signed with the InternSync key
+(`CN=InternSync, O=EARIST College of Computing Studies`, certificate SHA-256 `7b860fb1…c440ec206ed3326`).
+The keystore is `%USERPROFILE%\internsync-keystore\internsync-release.jks`; its path and password are in
+`%USERPROFILE%\.gradle\gradle.properties` (`INTERNSYNC_UPLOAD_*`). Both are outside the repo and must
+**never** be committed or shared in chat.
+
+> ⚠️ **Back up both files** (the `.jks` and the `INTERNSYNC_UPLOAD_*` lines) somewhere private, e.g. a
+> personal Google Drive folder. Android only installs an update over the app if it has the **same key**.
+> If the key is lost, everyone has to uninstall the app and install a new one.
+> Phones that installed an older debug-signed APK must uninstall it once before installing a signed one.
+
 ---
 
 ## 8. Uptime monitor (keep the server awake)
