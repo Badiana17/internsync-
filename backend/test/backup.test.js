@@ -51,6 +51,12 @@ let backupFile;
 test('"Backup now" exports every table and records it in backup_history', async () => {
   await api('POST', '/admin/holidays', { date: '2026-12-25', name: 'Christmas Day' });
   await api('POST', '/admin/holidays', { date: '2026-12-30', name: 'Rizal Day' });
+  // A half-done evaluation (ratings array with "not rated yet" gaps) must survive a restore too.
+  const { rows: [kid] } = await t.db.query("SELECT id FROM users WHERE username = 'curious.kid'");
+  await t.db.query(
+    "INSERT INTO evaluations (student_id, evaluator_id, ratings, comments) VALUES ($1, $2, $3, 'Draft note')",
+    [kid.id, admin.id, [5, 4, null, ...Array(17).fill(null)]],
+  );
 
   const res = await api('POST', '/admin/backups');
   assert.strictEqual(res.status, 200);
@@ -101,6 +107,8 @@ test('restore validation rejects bad files and changes nothing', async () => {
 
 test('demo: backup -> delete a record -> restore -> the record is back', async () => {
   const { rows: [christmas] } = await t.db.query("SELECT * FROM holidays WHERE name = 'Christmas Day'");
+  const { rows: [evaluation] } = await t.db.query('SELECT * FROM evaluations');
+  await t.db.query('DELETE FROM evaluations');
 
   // Something goes wrong after the backup: a holiday is deleted, and a new company is added.
   assert.strictEqual((await api('DELETE', `/admin/holidays/${christmas.id}`)).status, 200);
@@ -119,6 +127,7 @@ test('demo: backup -> delete a record -> restore -> the record is back', async (
   // The deleted record is back, exactly as before (same id, same values).
   const { rows: [back] } = await t.db.query('SELECT * FROM holidays WHERE id = $1', [christmas.id]);
   assert.deepStrictEqual(back, christmas);
+  assert.deepStrictEqual((await t.db.query('SELECT * FROM evaluations')).rows, [evaluation]);
   // Data created after the backup is gone (the database is as it was at backup time)...
   assert.strictEqual(await count('companies', "name = 'Added After Backup'"), 0);
   // ...but the audit history is never erased: older logs are kept, plus the restore itself.

@@ -14,7 +14,7 @@ const FORMAT_VERSION = 1;
 // deletes in the reverse order, so foreign keys are always satisfied.
 const DATA_TABLES = [
   'roles', 'users', 'companies', 'holidays', 'student_profiles', 'schedules',
-  'attendance_records', 'correction_requests', 'push_tokens', 'consents',
+  'attendance_records', 'correction_requests', 'evaluations', 'push_tokens', 'consents',
 ];
 // History is never deleted, not even by a restore: rows from the file that
 // are missing are added back, and everything newer is kept.

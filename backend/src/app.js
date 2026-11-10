@@ -11,6 +11,7 @@ const companyRoutes = require('./routes/companies');
 const attendanceRoutes = require('./routes/attendance');
 const meRoutes = require('./routes/me');
 const studentRoutes = require('./routes/students');
+const evaluationRoutes = require('./routes/evaluations');
 const holidayRoutes = require('./routes/holidays');
 const jobRoutes = require('./routes/jobs');
 const reviewRoutes = require('./routes/review');
@@ -73,6 +74,7 @@ function createApp({ checkDatabase }) {
   app.use('/holidays', holidayRoutes.publicRouter);
   app.use('/attendance', attendanceRoutes);
   app.use('/me', meRoutes);
+  app.use('/students/:id/evaluation', evaluationRoutes);
   app.use('/students', studentRoutes);
   app.use('/review', reviewRoutes);
   app.use('/reports', reportRoutes);
