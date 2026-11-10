@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { api, ApiError, setAuthToken, setUnauthorizedHandler } from './api';
+import { cancelShiftReminders } from './shiftReminders';
 
 const TOKEN_KEY = 'internsync.token';
 const EXPIRES_KEY = 'internsync.expires_at';
@@ -93,6 +94,8 @@ export function AuthProvider({ children }) {
     } catch {
       // Even if the server can't be reached, forget the session on this phone.
     }
+    // A real logout (not an expired session) also stops the shift reminders.
+    await cancelShiftReminders();
     await clearSession();
   }, [clearSession]);
 

@@ -1,11 +1,11 @@
-// The coordinator's assigned students, with progress bars and a
+// The coordinator's assigned students: today's attendance, progress bars and a
 // "behind schedule / on track" badge.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
-import { formatHours } from '../../../src/time';
+import { formatHours, formatShiftTime, formatTime } from '../../../src/time';
 import { EmptyState, Loading, Muted, Notice, ProgressBar, Screen } from '../../../src/components/ui';
 import { colors, radius, spacing } from '../../../src/theme';
 
@@ -34,6 +34,7 @@ export default function MyStudents() {
               {s.student_no} · {s.company_name ?? 'No company yet'}
               {s.is_active ? '' : ' · DEACTIVATED'}
             </Muted>
+            <TodayStatus today={s.today} />
             <ProgressBar percent={p.progress_percent} />
             <Muted>
               {formatHours(p.rendered_hours)} of {p.required_hours} h · {formatHours(p.remaining_hours)} h left
@@ -48,6 +49,29 @@ export default function MyStudents() {
         );
       })}
     </Screen>
+  );
+}
+
+// Today at a glance: in (and whether late), done, not in yet, or no shift.
+function TodayStatus({ today }) {
+  if (!today) return null;
+  const shift = today.shift_start ? formatShiftTime(today.shift_start) : null;
+  const look = {
+    timed_in: today.arrived_late
+      ? ['log-in-outline', colors.warning, `In since ${formatTime(today.time_in)} · late`]
+      : ['log-in-outline', colors.success, `In since ${formatTime(today.time_in)}`],
+    done: ['checkmark-done', colors.muted, `Done for today (in ${formatTime(today.time_in)}${today.arrived_late ? ', late' : ''})`],
+    late: ['alert-circle', colors.danger, `Not in yet · shift started ${shift}`],
+    not_yet: ['time-outline', colors.muted, `Shift starts ${shift}`],
+    off: ['moon-outline', colors.muted, 'No shift today'],
+  }[today.status];
+  if (!look) return null;
+  const [icon, color, text] = look;
+  return (
+    <View style={styles.today}>
+      <Ionicons name={icon} size={16} color={color} />
+      <Text style={[styles.todayText, today.status === 'late' && { color: colors.danger }]}>{text}</Text>
+    </View>
   );
 }
 
@@ -77,6 +101,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   paceText: { fontSize: 13, fontWeight: '700', color: colors.text },
+  today: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  todayText: { fontSize: 14, fontWeight: '600', color: colors.text },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,
