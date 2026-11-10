@@ -7,6 +7,8 @@
 //   75 seconds before giving up. GET requests are retried once.
 // - A 401 on a logged-in request means the session expired: we call the
 //   unauthorized handler, which logs the user out.
+import { File, Paths } from 'expo-file-system';
+
 const BASE_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/+$/, '');
 const SLOW_AFTER_MS = 3000;
 const TIMEOUT_MS = 75000;
@@ -119,4 +121,20 @@ export async function api(path, { method = 'GET', body, raw = false } = {}) {
     throw new ApiError(data.error || 'Something went wrong. Please try again.', response.status, data);
   }
   return data;
+}
+
+// Downloads a file from the backend (e.g. a PDF) into the app's cache, with
+// the login token. Returns the file's uri, ready for Sharing.shareAsync.
+export async function downloadFile(path, fileName) {
+  if (!BASE_URL) throw new ApiError('EXPO_PUBLIC_API_URL is not set.');
+  const file = new File(Paths.cache, fileName);
+  if (file.exists) file.delete();
+  try {
+    await File.downloadFileAsync(BASE_URL + path, file, {
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    });
+  } catch {
+    throw new ApiError("Couldn't download the file. Check your internet connection and try again.");
+  }
+  return file.uri;
 }

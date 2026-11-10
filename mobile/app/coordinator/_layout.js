@@ -8,6 +8,7 @@ export default function CoordinatorLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="students/[id]" options={{ title: 'Student' }} />
       <Stack.Screen name="schedule/[id]" options={{ title: 'Schedule' }} />
+      <Stack.Screen name="evaluation/[id]" options={{ title: 'OJT Evaluation' }} />
     </Stack>
   );
 }

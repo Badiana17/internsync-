@@ -1,4 +1,5 @@
-// One student: details, progress, schedule, and attendance history.
+// One student: details, progress, schedule, attendance history, and a link to
+// their OJT Evaluation Form.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
@@ -37,6 +38,8 @@ export default function StudentDetail() {
         <InfoRow label="Company" value={student.company_name ?? 'Not assigned'} />
         {!student.is_active ? <Notice type="warning">This account is deactivated.</Notice> : null}
       </Card>
+
+      <Button title="OJT Evaluation Form" variant="secondary" onPress={() => router.push(`/coordinator/evaluation/${id}`)} />
 
       {waiting > 0 ? (
         <Button title={`Review ${waiting} pending item${waiting > 1 ? 's' : ''}`} onPress={() => router.push('/coordinator/approvals')} />
