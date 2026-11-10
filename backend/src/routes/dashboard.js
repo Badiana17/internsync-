@@ -75,7 +75,7 @@ async function loadOverview(today) {
     [students.map((s) => s.id)],
   );
   const { rows: records } = await pool.query(
-    `SELECT student_id, work_date, status, time_in, time_out FROM attendance_records
+    `SELECT student_id, work_date, status, time_in, time_out, flags FROM attendance_records
       WHERE work_date BETWEEN $1 AND $2 AND status <> 'superseded'`,
     [from, today],
   );

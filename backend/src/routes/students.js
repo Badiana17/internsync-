@@ -12,6 +12,7 @@ const { manilaDate } = require('../services/time');
 const { scheduleForDate } = require('../services/hours');
 const { WEEK, loadSchedules, formatSchedule } = require('../services/schedules');
 const { loadProgress } = require('../services/progress');
+const { attendanceOverview } = require('../services/overview');
 const { formatRecord } = require('../services/attendance');
 const { formatCorrection } = require('../services/corrections');
 const { notifySafely } = require('../services/push');
@@ -21,15 +22,43 @@ const router = express.Router();
 router.use(authenticate, requireRole('coordinator', 'admin'), requireSetupComplete);
 
 // GET /students: my assigned students (all students for admins), with
-// progress and how many items are waiting for review.
+// progress, today's attendance status, and how many items are waiting for review.
 router.get('/', async (req, res) => {
   const today = manilaDate();
+  const list = await listStudentsForStaff(pool, req);
+  const todayStatus = await loadTodayStatus(list, today);
   const students = [];
-  for (const s of await listStudentsForStaff(pool, req)) {
-    students.push({ ...s, progress: await loadProgress(pool, s.id, today) });
+  for (const s of list) {
+    students.push({
+      ...s,
+      progress: await loadProgress(pool, s.id, today),
+      // timed_in | done | late (not in yet, 15+ min after shift start) | not_yet | off (no shift today)
+      today: todayStatus.get(s.id) ?? { status: 'off', shift_start: null, time_in: null, arrived_late: false },
+    });
   }
   res.json({ students });
 });
+
+// Today's status of each student (same rules as the admin dashboard).
+async function loadTodayStatus(list, today) {
+  const ids = list.map((s) => s.id);
+  const { rows: schedules } = await pool.query('SELECT * FROM schedules WHERE student_id = ANY($1) ORDER BY effective_from', [ids]);
+  const { rows: records } = await pool.query(
+    `SELECT student_id, work_date, status, time_in, time_out, flags FROM attendance_records
+      WHERE student_id = ANY($1) AND work_date = $2 AND status <> 'superseded'`,
+    [ids, today],
+  );
+  const { rows: holidays } = await pool.query('SELECT date FROM holidays WHERE date = $1', [today]);
+  const { today: overview } = attendanceOverview({
+    students: list.map((s) => ({ ...s, schedules: schedules.filter((x) => x.student_id === s.id) })),
+    records,
+    holidays: holidays.map((h) => h.date),
+    today,
+    now: new Date(),
+    days: 1,
+  });
+  return new Map(overview.students.map(({ student_id: id, full_name: _name, ...status }) => [id, status]));
+}
 
 router.get('/:id/schedules', async (req, res) => {
   const student = await loadStudentForStaff(pool, req, getId(req));

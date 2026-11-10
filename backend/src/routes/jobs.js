@@ -10,6 +10,7 @@ const { incompleteDeadline } = require('../services/attendance');
 const { addDays, manilaDate, formatDateLabel } = require('../services/time');
 const { notifySafely } = require('../services/push');
 const { dueReminders, reminderMessage } = require('../services/reminders');
+const { notTimedInAlert } = require('../services/coordinatorAlerts');
 
 const router = express.Router();
 
@@ -83,7 +84,8 @@ router.post('/send-reminders', requireJobSecret, async (req, res) => {
   const days = [addDays(today, -1), today];
 
   const { rows: students } = await pool.query(
-    `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+    `SELECT u.id, u.full_name, sp.coordinator_id
+       FROM users u JOIN roles r ON r.id = u.role_id JOIN student_profiles sp ON sp.user_id = u.id
       WHERE r.name = 'student' AND u.is_active`,
   );
   const ids = students.map((s) => s.id);
@@ -103,6 +105,7 @@ router.post('/send-reminders', requireJobSecret, async (req, res) => {
 
   const sent = { time_in_reminder: 0, time_out_reminder: 0 };
   let alreadySent = 0;
+  const notTimedIn = new Map(); // coordinator id -> students reminded to time in just now
   for (const reminder of due) {
     // Inserted only the first time today; on later runs ON CONFLICT skips it.
     const { rowCount } = await pool.query(
@@ -116,9 +119,23 @@ router.post('/send-reminders', requireJobSecret, async (req, res) => {
     }
     await notifySafely(pool, [reminder.studentId], reminderMessage(reminder));
     sent[reminder.kind]++;
+
+    const student = students.find((s) => s.id === reminder.studentId);
+    if (reminder.kind === 'time_in_reminder' && student.coordinator_id) {
+      if (!notTimedIn.has(student.coordinator_id)) notTimedIn.set(student.coordinator_id, []);
+      notTimedIn.get(student.coordinator_id).push({ name: student.full_name, shiftStart: reminder.schedule.shift_start });
+    }
   }
 
-  res.json({ checked_students: students.length, due: due.length, sent, already_sent: alreadySent });
+  // One message per coordinator listing their students who haven't timed in.
+  // (Sent once a day per student, because the student's reminder is.)
+  for (const [coordinatorId, list] of notTimedIn) {
+    await notifySafely(pool, [coordinatorId], notTimedInAlert(list));
+  }
+
+  res.json({
+    checked_students: students.length, due: due.length, sent, already_sent: alreadySent, coordinator_alerts: notTimedIn.size,
+  });
 });
 
 module.exports = router;

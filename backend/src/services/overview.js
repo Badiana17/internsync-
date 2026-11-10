@@ -39,6 +39,7 @@ function attendanceOverview({ students, records, holidays, today, now, days = 7 
       status,
       shift_start: schedule ? schedule.shift_start.slice(0, 5) : null, // null = not scheduled today
       time_in: firstIn,
+      arrived_late: mine.some((r) => r.flags?.includes('late')),
     });
   }
 

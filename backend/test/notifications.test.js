@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const { hasDatabase, setupTestDatabase } = require('./helpers/testdb');
 const { manilaDateTime: at, manilaDate, addDays } = require('../src/services/time');
 const { dueReminders, reminderMessage } = require('../src/services/reminders');
+const { punchAlert, notTimedInAlert } = require('../src/services/coordinatorAlerts');
 
 // ---------- Reminder rules (no database) ----------
 
@@ -52,6 +53,29 @@ test('night shift: the time-out reminder comes the next morning', () => {
 test('reminder texts show Philippine shift times', () => {
   assert.match(reminderMessage({ kind: 'time_in_reminder', schedule: DAY_SHIFT }).body, /8:00 AM/);
   assert.match(reminderMessage({ kind: 'time_out_reminder', schedule: DAY_SHIFT }).body, /5:00 PM/);
+});
+
+test('coordinator alerts: late, needs review, or nothing worth a notification', () => {
+  const punch = { studentId: 7, studentName: 'Juan', action: 'in', time: at(MON, '08:37'), schedule: DAY_SHIFT };
+
+  const late = punchAlert({ ...punch, flags: ['late'], status: 'approved' });
+  assert.strictEqual(late.title, 'Juan timed in late');
+  assert.strictEqual(late.body, '8:37 AM (shift 8:00 AM)');
+  assert.strictEqual(late.data.url, '/coordinator/students/7');
+
+  const flagged = punchAlert({ ...punch, flags: ['late', 'outside_geofence'], status: 'pending', distanceM: 667 });
+  assert.strictEqual(flagged.title, 'Juan timed in late and outside the company area');
+  assert.match(flagged.body, /667 m from the company · Please review it in Approvals\./);
+  assert.strictEqual(flagged.data.url, '/coordinator/approvals');
+
+  assert.strictEqual(punchAlert({ ...punch, flags: [], status: 'approved' }), null); // on time, at the company
+  assert.strictEqual(punchAlert({ ...punch, action: 'out', flags: ['undertime'], status: 'approved' }), null);
+
+  assert.strictEqual(notTimedInAlert([]), null);
+  assert.strictEqual(notTimedInAlert([{ name: 'Juan', shiftStart: '08:00:00' }]).title, "Juan hasn't timed in yet");
+  const many = notTimedInAlert([{ name: 'Juan', shiftStart: '08:00:00' }, { name: 'Ana', shiftStart: '09:00:00' }]);
+  assert.strictEqual(many.title, "2 students haven't timed in yet");
+  assert.match(many.body, /Juan \(shift 8:00 AM\), Ana \(shift 9:00 AM\)/);
 });
 
 // ---------- API (temporary schema on Neon) ----------
@@ -166,11 +190,37 @@ test('reminder job: sends the time-in reminder once, even though the cron runs e
   const first = await run();
   assert.ok(first.sent.time_in_reminder >= 1);
   assert.match(messagesTo('student')[0].title, /time in/);
+  // The coordinator hears about it too, in one message.
+  assert.strictEqual(messagesTo('coord').length, 1);
+  assert.strictEqual(messagesTo('coord')[0].title, "push.student hasn't timed in yet");
 
   sentMessages = [];
   const second = await run();
   assert.ok(second.already_sent >= 1);
   assert.strictEqual(messagesTo('student').length, 0); // not sent twice
+  assert.strictEqual(messagesTo('coord').length, 0);
+});
+
+test('a late, outside-the-area time-in alerts the coordinator; My students shows today\'s status', async () => {
+  // Every-day 00:00-23:59 shift, so any time-in after 00:15 is late. ~667 m from Push Co.
+  const res = await as(student)('POST', '/attendance/time-in', { latitude: 10.336, longitude: 123.9 });
+  assert.strictEqual(res.status, 201);
+  const [alert] = messagesTo('coord');
+  assert.match(alert.title, /^push\.student timed in late and outside the company area$/);
+  assert.match(alert.body, /shift 12:00 AM.*m from the company · Please review it in Approvals\./);
+  assert.strictEqual(alert.data.url, '/coordinator/approvals');
+
+  const { body } = await as(coordinator)('GET', '/students');
+  const today = body.students.find((s) => s.id === student.id).today;
+  assert.strictEqual(today.status, 'timed_in');
+  assert.strictEqual(today.arrived_late, true);
+  assert.strictEqual(today.shift_start, '00:00');
+
+  // Timing out at the company adds nothing new: no second alert.
+  sentMessages = [];
+  await as(student)('POST', '/attendance/time-out', { latitude: 10.33, longitude: 123.9 });
+  assert.strictEqual(messagesTo('coord').length, 0);
+  assert.strictEqual((await as(coordinator)('GET', '/students')).body.students.find((s) => s.id === student.id).today.status, 'done');
 });
 
 test('missing time-out job asks the student to file a correction', async () => {

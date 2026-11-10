@@ -2,7 +2,7 @@
 // phone only sends its GPS position (or nothing).
 const express = require('express');
 const { z } = require('zod');
-const { withTransaction } = require('../db');
+const { pool, withTransaction } = require('../db');
 const { authenticate, requireRole, requireSetupComplete } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { HttpError } = require('../middleware/errors');
@@ -11,6 +11,15 @@ const { manilaDate, formatManilaTime } = require('../services/time');
 const { scheduleForDate } = require('../services/hours');
 const { loadSchedules } = require('../services/schedules');
 const { evaluateTimeIn, evaluateTimeOut, formatRecord } = require('../services/attendance');
+const { punchAlert } = require('../services/coordinatorAlerts');
+const { notifySafely } = require('../services/push');
+
+// Tells the student's coordinator about a late or flagged time-in/out
+// (after the change is saved; a failed notification never fails the request).
+async function alertCoordinator(req, { coordinatorId, ...punch }) {
+  const message = punchAlert({ studentId: req.user.id, studentName: req.user.full_name, ...punch });
+  if (coordinatorId && message) await notifySafely(pool, [coordinatorId], message);
+}
 
 const router = express.Router();
 router.use(authenticate, requireRole('student'), requireSetupComplete);
@@ -43,7 +52,7 @@ function resultMessage(action, status, flags) {
 // "Time in" at the same moment are processed one after the other.
 async function lockStudent(db, studentId) {
   const { rows: [student] } = await db.query(
-    `SELECT sp.user_id, sp.company_id, c.latitude, c.longitude, c.geofence_radius_m
+    `SELECT sp.user_id, sp.company_id, sp.coordinator_id, c.latitude, c.longitude, c.geofence_radius_m
        FROM student_profiles sp
        LEFT JOIN companies c ON c.id = sp.company_id
       WHERE sp.user_id = $1
@@ -74,7 +83,7 @@ async function serverNow(db) {
 router.post('/time-in', validateBody(locationSchema), async (req, res) => {
   const location = toLocation(req.body);
 
-  const { record, distance_m } = await withTransaction(async (db) => {
+  const { record, distance_m, schedule, coordinatorId } = await withTransaction(async (db) => {
     const student = await lockStudent(db, req.user.id);
     const open = await findOpenRecord(db, req.user.id);
     if (open) {
@@ -105,9 +114,12 @@ router.post('/time-in', validateBody(locationSchema), async (req, res) => {
     if (result.status === 'pending') {
       await writeAudit(db, req, { action: 'attendance_flagged', module: 'attendance', details: { record_id: created.id, flags: result.flags } });
     }
-    return { record: created, distance_m: result.distance_m };
+    return { record: created, distance_m: result.distance_m, schedule, coordinatorId: student.coordinator_id };
   });
 
+  await alertCoordinator(req, {
+    coordinatorId, action: 'in', time: record.time_in, flags: record.flags, status: record.status, schedule, distanceM: distance_m,
+  });
   res.status(201).json({
     message: resultMessage('Timed in', record.status, record.flags),
     record: formatRecord(record),
@@ -118,7 +130,7 @@ router.post('/time-in', validateBody(locationSchema), async (req, res) => {
 router.post('/time-out', validateBody(locationSchema), async (req, res) => {
   const location = toLocation(req.body);
 
-  const { record, distance_m } = await withTransaction(async (db) => {
+  const { record, distance_m, newFlags, coordinatorId } = await withTransaction(async (db) => {
     const student = await lockStudent(db, req.user.id);
     const open = await findOpenRecord(db, req.user.id);
     if (!open) {
@@ -146,9 +158,17 @@ router.post('/time-out', validateBody(locationSchema), async (req, res) => {
     if (result.status === 'pending' && open.status !== 'pending') {
       await writeAudit(db, req, { action: 'attendance_flagged', module: 'attendance', details: { record_id: open.id, flags: result.flags } });
     }
-    return { record: updated, distance_m: result.distance_m };
+    return {
+      record: updated,
+      distance_m: result.distance_m,
+      newFlags: result.flags.filter((f) => !open.flags.includes(f)), // e.g. outside the area only at time-out
+      coordinatorId: student.coordinator_id,
+    };
   });
 
+  await alertCoordinator(req, {
+    coordinatorId, action: 'out', time: record.time_out, flags: newFlags, status: record.status, distanceM: distance_m,
+  });
   res.json({
     message: resultMessage('Timed out', record.status, record.flags),
     record: formatRecord(record),
