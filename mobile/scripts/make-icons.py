@@ -123,6 +123,13 @@ save(notification_icon(mono, 96), 'assets/notification-icon.png')
 save(splash(logo, 1024), 'assets/splash-icon.png')
 save(centered(logo, 48, 1.0), 'assets/favicon.png')
 
+# Admin console (web): browser tab icon, home-screen icon, and the logo in the sidebar/login page.
+ADMIN = '../admin/public'
+if os.path.isdir(ADMIN):
+    save(centered(logo, 32, 1.0), f'{ADMIN}/favicon-32.png')
+    save(icon.resize((180, 180), Image.LANCZOS), f'{ADMIN}/apple-touch-icon.png', rgb=True)
+    save(centered(logo, 128, 1.0), f'{ADMIN}/logo.png')
+
 # Android resources, per screen density.
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 if os.path.isdir(RES):

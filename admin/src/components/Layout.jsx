@@ -20,7 +20,7 @@ export default function Layout() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">IS</span>
+          <img className="brand-logo" src="/logo.png" alt="" />
           <div>
             <div className="brand-name">InternSync</div>
             <div className="brand-sub">Admin console</div>

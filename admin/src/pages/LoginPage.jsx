@@ -27,7 +27,7 @@ export default function LoginPage() {
     <div className="auth-page">
       <form className="auth-card form" onSubmit={submit}>
         <div className="auth-brand">
-          <span className="brand-mark">IS</span>
+          <img className="brand-logo" src="/logo.png" alt="" />
           <div>
             <h1>InternSync</h1>
             <p className="muted">Admin console</p>
