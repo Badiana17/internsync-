@@ -6,6 +6,7 @@ import { api, describeError } from '../api'
 import { useLoad } from '../useLoad'
 import { formatDateTime, humanize } from '../time'
 import { Alert, Badge, Button, Card, Field, Loading, PageHeader, ROLE_COLORS, TempPassword } from '../components/ui'
+import EvaluationCard from '../components/EvaluationCard'
 import StudentFields, {
   CompanySelect, CoordinatorSelect, EMPTY_STUDENT, toStudentProfile, useAssignmentOptions,
 } from '../components/StudentFields'
@@ -62,6 +63,10 @@ export default function UserDetailPage() {
           profile={u.student_profile}
           onSave={(body) => run(() => api(`/admin/users/${u.id}/assignment`, { method: 'PUT', body }), 'Assignment saved.')}
         />
+      ) : null}
+
+      {u.role === 'student' && u.student_profile ? (
+        <EvaluationCard studentId={u.id} studentNo={u.student_profile.student_no} />
       ) : null}
 
       {!isSelf ? (

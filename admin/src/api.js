@@ -57,7 +57,8 @@ async function fetchWithTimeout(url, options) {
   }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+// blob: true returns the response as a file (e.g. a PDF) instead of JSON.
+export async function api(path, { method = 'GET', body, blob = false } = {}) {
   if (!BASE_URL) throw new ApiError('VITE_API_URL is not set. Add it to admin/.env and restart.')
   const token = authToken
   const options = {
@@ -91,6 +92,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     clearTimeout(slowTimer)
     if (markedSlow) changeSlowCount(-1)
   }
+
+  if (blob && response.ok) return response.blob()
 
   let data = {}
   try {
