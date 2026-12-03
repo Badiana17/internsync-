@@ -224,8 +224,8 @@ function ProgressDonut({ percent }) {
 const styles = StyleSheet.create({
   attendanceHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   attendanceTitle: { fontSize: 23, lineHeight: 28 },
-  progressSummary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.sm },
-  progressHours: { flexShrink: 1, gap: spacing.xs },
+  progressSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingVertical: spacing.xs },
+  progressHours: { flexShrink: 1, gap: spacing.xs, alignItems: 'center', justifyContent: 'center' },
   donutLabel: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   donutText: { fontSize: 12, fontWeight: '700', color: '#172B4D' },
 });
