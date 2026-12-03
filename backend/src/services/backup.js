@@ -15,6 +15,7 @@ const FORMAT_VERSION = 1;
 const DATA_TABLES = [
   'roles', 'users', 'companies', 'holidays', 'student_profiles', 'schedules',
   'attendance_records', 'correction_requests', 'evaluations', 'push_tokens', 'consents',
+  'profile_photos', 'mobile_notifications',
 ];
 // History is never deleted, not even by a restore: rows from the file that
 // are missing are added back, and everything newer is kept.
@@ -165,7 +166,7 @@ async function restoreBackup(db, backup) {
   }
 
   // 4. New rows must get ids AFTER the restored ones (student_profiles has no id column).
-  for (const table of ALL_TABLES.filter((t) => t !== 'student_profiles')) {
+  for (const table of ALL_TABLES.filter((t) => !['student_profiles', 'profile_photos'].includes(t))) {
     await db.query(
       `SELECT setval(pg_get_serial_sequence('${table}', 'id'), COALESCE((SELECT max(id) FROM ${table}), 0) + 1, false)`,
     );

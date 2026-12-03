@@ -37,6 +37,16 @@ function setPushTransport(fn) {
 // message: { title, body, data } — data.url tells the app which screen to open.
 // Returns { sent } (number of phones Expo accepted).
 async function notifyUsers(db, userIds, { title, body, data = {} }) {
+  if (!userIds.length) return { sent: 0 };
+  try {
+    await db.query(
+      `INSERT INTO mobile_notifications (user_id, title, body, destination)
+         SELECT DISTINCT recipient, $2, $3, $4 FROM unnest($1::integer[]) AS recipient`,
+      [userIds, title, body, typeof data.url === 'string' ? data.url : null],
+    );
+  } catch (err) {
+    recordError({ path: 'mobile notification inbox', message: err.message });
+  }
   const { rows: tokens } = await db.query(
     'SELECT token FROM push_tokens WHERE user_id = ANY($1)',
     [userIds],

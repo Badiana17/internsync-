@@ -33,7 +33,7 @@ router.delete('/', validateBody(tokenSchema), async (req, res) => {
 router.post('/test', async (req, res) => {
   const { sent } = await notifySafely(pool, [req.user.id], {
     title: 'InternSync test notification',
-    body: 'Push notifications work on this phone. 🎉',
+    body: 'Push notifications work on this phone.',
     data: { url: '/' },
   });
   res.json({ sent });

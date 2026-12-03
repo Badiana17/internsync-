@@ -169,6 +169,37 @@ test('correction filed -> coordinator; approved / rejected -> student', async ()
   assert.strictEqual(messagesTo('student').at(-1).title, 'Correction rejected');
 });
 
+test('the inbox is private, persists without a push token, and supports read state', async () => {
+  const recipient = await t.createUser({ username: 'inbox.student' });
+  const response = await as(recipient)('POST', '/push-tokens/test');
+  assert.equal(response.body.sent, 0);
+  const inbox = await as(recipient)('GET', '/mobile-account/notifications');
+  assert.equal(inbox.body.notifications.length, 1);
+  const [item] = inbox.body.notifications;
+  assert.equal(item.read_at, null);
+  const path = `/mobile-account/notifications/${item.id}/read`;
+  assert.equal((await as(coordinator)('PUT', path)).status, 404);
+  const read = await as(recipient)('PUT', path);
+  assert.ok(read.body.read_at);
+  assert.equal((await as(recipient)('PUT', path)).body.read_at, read.body.read_at);
+});
+
+test('profile photo validates the image, normalizes it, and stays private', async () => {
+  const sharp = require('sharp');
+  const path = '/mobile-account/profile-photo';
+  assert.equal((await as(student)('PUT', path, { photo: 'YWJj' })).status, 400);
+  const photo = (await sharp({ create: { width: 260, height: 120, channels: 3, background: '#2457c5' } }).jpeg().toBuffer()).toString('base64');
+  const saved = await as(student)('PUT', path, { photo });
+  assert.equal(saved.status, 200);
+  const { width, height } = await sharp(Buffer.from(saved.body.photo, 'base64')).metadata();
+  assert.equal(width, 192);
+  assert.equal(height, 192);
+  assert.equal((await as(student)('GET', path)).body.photo, saved.body.photo);
+  assert.equal((await as(coordinator)('GET', path)).body.photo, null);
+  assert.equal((await as(student)('DELETE', path)).body.photo, null);
+  assert.equal((await as(student)('GET', path)).body.photo, null);
+});
+
 test('schedule changed -> student', async () => {
   const res = await as(coordinator)('POST', `/students/${student.id}/schedules`, {
     days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], shift_start: '00:00', shift_end: '23:59',

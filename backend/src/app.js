@@ -21,6 +21,7 @@ const dashboardRoutes = require('./routes/dashboard');
 const systemRoutes = require('./routes/system');
 const { backupsRouter, restoreRouter } = require('./routes/backups');
 const pushTokenRoutes = require('./routes/pushTokens');
+const mobileAccountRoutes = require('./routes/mobileAccount');
 
 // Builds the Express app. checkDatabase is passed in so tests can use a fake
 // one without connecting to Neon.
@@ -79,6 +80,7 @@ function createApp({ checkDatabase }) {
   app.use('/review', reviewRoutes);
   app.use('/reports', reportRoutes);
   app.use('/push-tokens', pushTokenRoutes);
+  app.use('/mobile-account', mobileAccountRoutes);
   app.use('/jobs', jobRoutes);
 
   app.use(notFound);
