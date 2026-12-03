@@ -88,9 +88,10 @@ def notification_icon(mono, size):
     side = max(trimmed.size)
     square = Image.new('RGBA', (side, side), CLEAR)
     square.alpha_composite(trimmed, ((side - trimmed.width) // 2, (side - trimmed.height) // 2))
-    # Android masks small icons into a launcher-like tile on some devices.
-    # Keep clear, even breathing room so the badge reads centered at 24 dp.
-    return centered(square, size, 0.72)
+    fitted = centered(square, size, 0.92)
+    shifted = Image.new('RGBA', (size, size), CLEAR)
+    shifted.alpha_composite(fitted, (round(size * 0.04), 0))
+    return shifted
 
 
 def splash(logo, size):
