@@ -1,16 +1,12 @@
-import { Tabs } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors } from '../../../src/theme';
+import AppTabs from '../../../src/components/AppTabs';
 
-const icon = (name) => ({ color, size }) => <Ionicons name={name} color={color} size={size} />;
+const routes = [
+  ['index', 'My Students', 'people-outline'],
+  ['approvals', 'Approvals', 'checkmark-done-outline'],
+  ['reports', 'Reports', 'bar-chart-outline'],
+  ['profile', 'Profile', 'person-outline'],
+];
 
 export default function CoordinatorTabs() {
-  return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary, headerTitleStyle: { fontWeight: '700' } }}>
-      <Tabs.Screen name="index" options={{ title: 'My students', tabBarIcon: icon('people-outline') }} />
-      <Tabs.Screen name="approvals" options={{ title: 'Approvals', tabBarIcon: icon('checkmark-done-outline') }} />
-      <Tabs.Screen name="reports" options={{ title: 'Reports', tabBarIcon: icon('bar-chart-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person-outline') }} />
-    </Tabs>
-  );
+  return <AppTabs routes={routes} />;
 }

@@ -6,7 +6,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { colors, radius, spacing } from '../theme';
 import { formatDate, formatShiftTime, pickerToHhmm, pickerToYmd } from '../time';
 
-export default function DateTimeField({ label, mode = 'date', value, onChange, minimumDate, maximumDate }) {
+export default function DateTimeField({ label, mode = 'date', value, onChange, minimumDate, maximumDate, disabled = false }) {
   const [showIos, setShowIos] = useState(false);
   const text = mode === 'date' ? formatDate(pickerToYmd(value)) : formatShiftTime(pickerToHhmm(value));
 
@@ -29,11 +29,17 @@ export default function DateTimeField({ label, mode = 'date', value, onChange, m
   return (
     <View style={styles.field}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <Pressable onPress={open} style={styles.box}>
+      <Pressable
+        onPress={open}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${text}`}
+        accessibilityState={{ disabled, expanded: showIos }}
+        style={[styles.box, disabled && styles.disabled]}
+      >
         <Text style={styles.value}>{text}</Text>
-        <Text style={styles.change}>Change</Text>
       </Pressable>
-      {showIos && (
+      {showIos && !disabled && (
         <DateTimePicker
           value={value}
           mode={mode}
@@ -48,12 +54,11 @@ export default function DateTimeField({ label, mode = 'date', value, onChange, m
 }
 
 const styles = StyleSheet.create({
-  field: { gap: spacing.xs, flex: 1 },
+  field: { gap: spacing.xs, flex: 1, minWidth: 110 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   box: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
@@ -62,5 +67,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   value: { fontSize: 16, color: colors.text, fontWeight: '600' },
-  change: { fontSize: 13, color: colors.primary, fontWeight: '700' },
+  disabled: { opacity: 0.55 },
 });

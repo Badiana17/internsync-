@@ -2,10 +2,11 @@
 // - from History, for one record (recordId + its times are passed in), or
 // - "missing day": no record at all, so the date and both times are needed.
 // The original record is never changed; the coordinator approves or rejects.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api, describeError } from '../../src/api';
+import { confirm } from '../../src/confirm';
 import { addDays, formatDate, formatTime, isoToPicker, manilaToday, pickerToHhmm, pickerToYmd, ymdToPicker } from '../../src/time';
 import DateTimeField from '../../src/components/DateTimeField';
 import { Button, Card, Field, Muted, Notice, Screen, Subtitle } from '../../src/components/ui';
@@ -25,28 +26,42 @@ export default function CorrectionForm() {
   const [timeOut, setTimeOut] = useState(params.timeOut ? isoToPicker(params.timeOut) : ymdToPicker(today, '17:00'));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState(null);
+  const [reasonError, setReasonError] = useState(null);
 
   async function submit() {
+    if (submitting.current) return;
     if (!fixIn && !fixOut) return setError('Choose the time in, the time out, or both.');
-    if (reason.trim().length < 5) return setError('Please explain what happened (at least 5 characters).');
-    setBusy(true);
     setError(null);
+    if (reason.trim().length < 5) return setReasonError('Explain what happened in at least 5 characters.');
+    setReasonError(null);
+    submitting.current = true;
+    const workDate = hasRecord ? params.workDate : pickerToYmd(date);
+    let sent = false;
     try {
+      const agreed = await confirm('Send correction request?', `Your coordinator will review the changes for ${formatDate(workDate)}.`, 'Send request');
+      if (!agreed) return;
+      setBusy(true);
       await api('/me/corrections', {
         method: 'POST',
         body: {
-          ...(hasRecord ? { attendance_record_id: Number(params.recordId) } : { work_date: pickerToYmd(date) }),
+          ...(hasRecord ? { attendance_record_id: Number(params.recordId) } : { work_date: workDate }),
           ...(fixIn && { requested_time_in: pickerToHhmm(timeIn) }),
           ...(fixOut && { requested_time_out: pickerToHhmm(timeOut) }),
           reason: reason.trim(),
         },
       });
-      Alert.alert('Request sent', 'Your coordinator will review it. You can follow it in "My requests".');
+      sent = true;
       router.back();
+      Alert.alert('Request sent', 'Your coordinator will review it. Check My Requests for updates.');
     } catch (err) {
       setError(describeError(err));
-      setBusy(false);
+    } finally {
+      if (!sent) {
+        submitting.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -63,7 +78,7 @@ export default function CorrectionForm() {
         <Card>
           <Subtitle>Missing day</Subtitle>
           <Muted>For a day you worked but have no time-in record.</Muted>
-          <DateTimeField label="Date" mode="date" value={date} onChange={setDate} maximumDate={ymdToPicker(today)} />
+          <DateTimeField label="Attendance date" mode="date" value={date} onChange={setDate} maximumDate={ymdToPicker(today)} disabled={busy} />
         </Card>
       )}
 
@@ -72,16 +87,16 @@ export default function CorrectionForm() {
           label="Correct the time in"
           value={fixIn}
           onChange={setFixIn}
-          locked={!hasRecord}
+          locked={!hasRecord || busy}
         />
-        {fixIn ? <DateTimeField label="Correct time in" mode="time" value={timeIn} onChange={setTimeIn} /> : null}
+        {fixIn ? <DateTimeField label="Correct time in" mode="time" value={timeIn} onChange={setTimeIn} disabled={busy} /> : null}
         <Toggle
           label="Correct the time out"
           value={fixOut}
           onChange={setFixOut}
-          locked={!hasRecord || missingTimeOut}
+          locked={!hasRecord || missingTimeOut || busy}
         />
-        {fixOut ? <DateTimeField label="Correct time out" mode="time" value={timeOut} onChange={setTimeOut} /> : null}
+        {fixOut ? <DateTimeField label="Correct time out" mode="time" value={timeOut} onChange={setTimeOut} disabled={busy} /> : null}
         <Muted>Philippine time. A time out earlier than the time in means the next day (night shift).</Muted>
       </Card>
 
@@ -90,14 +105,19 @@ export default function CorrectionForm() {
           label="Reason"
           placeholder="e.g. My phone battery died so I couldn't time out."
           value={reason}
-          onChangeText={setReason}
+          onChangeText={(text) => {
+            setReason(text);
+            setReasonError(null);
+          }}
+          error={reasonError}
+          editable={!busy}
           multiline
           maxLength={1000}
         />
       </Card>
 
       {error ? <Notice type="error">{error}</Notice> : null}
-      <Button title="Send request" onPress={submit} loading={busy} />
+      <Button title={busy ? 'Sending request…' : 'Send request'} onPress={submit} loading={busy} />
     </Screen>
   );
 }
@@ -108,6 +128,7 @@ function Toggle({ label, value, onChange, locked }) {
     <View style={styles.toggle}>
       <Text style={styles.toggleLabel}>{label}</Text>
       <Switch
+        accessibilityLabel={label}
         value={value}
         onValueChange={onChange}
         disabled={locked}
@@ -118,6 +139,6 @@ function Toggle({ label, value, onChange, locked }) {
 }
 
 const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.xs },
-  toggleLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
+  toggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44, gap: spacing.sm },
+  toggleLabel: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.text },
 });

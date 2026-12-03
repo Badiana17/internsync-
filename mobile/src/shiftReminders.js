@@ -8,6 +8,7 @@
 // Logging out removes them (someone else may use the phone next).
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { api } from './api';
 import { addDays, formatShiftTime, manilaToday } from './time';
 
@@ -44,7 +45,7 @@ export async function syncShiftReminders() {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'InternSync',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: AndroidImportance.HIGH,
       });
     }
 

@@ -5,11 +5,11 @@ import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
 import { formatDate, formatDays, formatHours, formatShiftTime, manilaToday } from '../../../src/time';
 import RecordItem from '../../../src/components/RecordItem';
-import { Button, Card, EmptyState, InfoRow, Loading, Muted, Notice, ProgressBar, Screen, Subtitle, Title } from '../../../src/components/ui';
+import { Button, Card, Divider, EmptyState, InfoRow, Loading, Muted, Notice, PageHeading, ProgressBar, Screen, Subtitle } from '../../../src/components/ui';
 
 export default function StudentDetail() {
   const { id } = useLocalSearchParams();
-  const { data, error, loading, refreshing, refresh } = useLoad(async () => {
+  const { data, error, loading, refreshing, refresh, reload } = useLoad(async () => {
     const [p, a, s] = await Promise.all([
       api(`/students/${id}/progress`),
       api(`/students/${id}/attendance`),
@@ -19,7 +19,7 @@ export default function StudentDetail() {
   });
 
   if (loading) return <Loading />;
-  if (!data) return <Screen><Notice type="error">{error}</Notice></Screen>;
+  if (!data) return <Screen><Notice type="error">{error}</Notice><Button title="Try again" onPress={reload} /></Screen>;
 
   const { student, progress, records, schedules, current_schedule_id: currentId } = data;
   const current = schedules.find((s) => s.id === currentId);
@@ -28,11 +28,13 @@ export default function StudentDetail() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
-      <Stack.Screen options={{ title: student.full_name }} />
+      <Stack.Screen options={{ title: 'Student details' }} />
+      <PageHeading title={student.full_name} />
       {error ? <Notice type="error">{error}</Notice> : null}
 
       <Card>
-        <Title>{student.full_name}</Title>
+        <Subtitle>Placement</Subtitle>
+        <Divider />
         <InfoRow label="Student no." value={student.student_no} />
         <InfoRow label="Program" value={student.program} />
         <InfoRow label="Company" value={student.company_name ?? 'Not assigned'} />
@@ -48,7 +50,7 @@ export default function StudentDetail() {
       <Card>
         <Subtitle>Progress · {Math.round(progress.progress_percent)}%</Subtitle>
         <ProgressBar percent={progress.progress_percent} />
-        <InfoRow label="Rendered" value={`${formatHours(progress.rendered_hours)} of ${progress.required_hours} h`} />
+        <InfoRow label="Approved rendered" value={`${formatHours(progress.rendered_hours)} of ${progress.required_hours} h`} />
         <InfoRow label="Remaining" value={`${formatHours(progress.remaining_hours)} h`} />
         {progress.pending_review_hours > 0 ? (
           <InfoRow label="Waiting for review" value={`${formatHours(progress.pending_review_hours)} h`} />

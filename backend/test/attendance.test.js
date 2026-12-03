@@ -3,6 +3,7 @@
 // Time-in uses the REAL server clock, so test schedules cover the whole day.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
+const sharp = require('sharp');
 const { hasDatabase, setupTestDatabase } = require('./helpers/testdb');
 const { manilaDate, addDays, manilaDateTime } = require('../src/services/time');
 
@@ -156,6 +157,20 @@ test('time-out without time-in is blocked; time-out closes the open record', asy
 
   // Timing out again: there is no open record any more.
   assert.strictEqual((await as(worker)('POST', '/attendance/time-out', AT_COMPANY)).status, 409);
+  const secondTimeIn = await as(worker)('POST', '/attendance/time-in', AT_COMPANY);
+  assert.strictEqual(secondTimeIn.status, 409);
+  assert.strictEqual(secondTimeIn.body.code, 'ALREADY_TIMED_IN_TODAY');
+});
+
+test('time-in proof photo is stored and shown to the assigned coordinator', async () => {
+  const student = await makeStudent('photo.proof');
+  const photo = (await sharp({ create: { width: 16, height: 16, channels: 3, background: '#2457C5' } }).jpeg().toBuffer()).toString('base64');
+  const punch = await as(student)('POST', '/attendance/time-in', { ...FAR_AWAY, proof_photo: photo });
+  assert.strictEqual(punch.status, 201);
+  const flagged = await as(coordinator)('GET', '/review/flagged');
+  assert.strictEqual(flagged.status, 200);
+  const record = flagged.body.records.find((r) => r.id === punch.body.record.id);
+  assert.strictEqual(typeof record.time_in_proof_photo, 'string');
 });
 
 test('outside the geofence: record is kept but flagged pending and not counted', async () => {
@@ -260,7 +275,7 @@ test('the Today screen gets the company area; the calendar shows one status per 
   assert.strictEqual((await as(coordinator)('GET', '/me/calendar')).status, 403);
 });
 
-test('admin manages holidays; a time-in on a holiday is flagged unscheduled', async () => {
+test('admin manages holidays; time-in is blocked on a holiday', async () => {
   const today = manilaDate();
   const created = await as(admin)('POST', '/admin/holidays', { date: today, name: 'Test Holiday' });
   assert.strictEqual(created.status, 201);
@@ -273,9 +288,8 @@ test('admin manages holidays; a time-in on a holiday is flagged unscheduled', as
   assert.ok(list.body.holidays.some((h) => h.date === today));
 
   const res = await as(s)('POST', '/attendance/time-in', AT_COMPANY);
-  assert.strictEqual(res.body.record.status, 'pending');
-  assert.ok(res.body.record.flags.includes('unscheduled'));
-  await as(s)('POST', '/attendance/time-out', AT_COMPANY);
+  assert.strictEqual(res.status, 409);
+  assert.strictEqual(res.body.code, 'NO_SCHEDULE_TODAY');
 
   const id = created.body.holiday.id;
   assert.strictEqual((await as(admin)('PATCH', `/admin/holidays/${id}`, { name: 'Renamed Holiday' })).status, 200);

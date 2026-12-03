@@ -94,7 +94,7 @@ export async function api(path, { method = 'GET', body, raw = false } = {}) {
       try {
         response = await fetchWithTimeout(BASE_URL + path, options);
         break;
-      } catch (err) {
+      } catch {
         if (i === attempts) {
           throw new ApiError(
             `Can't reach the server. Check your internet connection and try again.${__DEV__ ? ` (${BASE_URL})` : ''}`,

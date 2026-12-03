@@ -10,24 +10,43 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, flagLabels, radius, spacing, statusColors } from '../theme';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { colors, flagLabels, radius, spacing, statusColors, type as typography } from '../theme';
 
 // Scrollable page with pull-to-refresh (pass onRefresh) and consistent padding.
 // safeTop: true for screens without a header (login, consent...).
-export function Screen({ children, refreshing = false, onRefresh, safeTop = false, contentStyle }) {
-  const content = (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.screenContent, contentStyle]}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-    >
-      {children}
-    </ScrollView>
+export function Screen({ children, refreshing = false, onRefresh, safeTop = false, bottomInset = true, contentStyle }) {
+  const edges = ['left', 'right'];
+  if (safeTop) edges.push('top');
+  if (bottomInset) edges.push('bottom');
+  return (
+    <SafeAreaView style={styles.screen} edges={edges}>
+      {!bottomInset ? (
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={styles.background}>
+          <Svg width="100%" height={236} viewBox="0 0 480 236" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="screenWash" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#DCE9FC" />
+                <Stop offset="1" stopColor={colors.background} />
+              </LinearGradient>
+            </Defs>
+            <Path d="M0 0H480V236H0Z" fill="url(#screenWash)" />
+            <Path d="M0 0H480V12C408 34 354 6 278 11C185 17 133 38 0 13Z" fill={colors.card} />
+          </Svg>
+        </View>
+      ) : null}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? (
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
+        ) : undefined}
+      >
+        <View style={[styles.screenContent, !bottomInset && styles.tabScreenContent, contentStyle]}>{children}</View>
+      </ScrollView>
+    </SafeAreaView>
   );
-  return safeTop ? (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>{content}</SafeAreaView>
-  ) : content;
 }
 
 export function Card({ children, style }) {
@@ -35,18 +54,30 @@ export function Card({ children, style }) {
 }
 
 export function Title({ children, style }) {
-  return <Text style={[styles.title, style]}>{children}</Text>;
+  return <Text accessibilityRole="header" style={[typography.title, style]}>{children}</Text>;
 }
 
 export function Subtitle({ children, style }) {
-  return <Text style={[styles.subtitle, style]}>{children}</Text>;
+  return <Text accessibilityRole="header" style={[typography.section, style]}>{children}</Text>;
 }
 
 export function Muted({ children, style }) {
-  return <Text style={[styles.muted, style]}>{children}</Text>;
+  return <Text style={[typography.muted, style]}>{children}</Text>;
 }
 
-// variant: 'primary' | 'secondary' | 'success' | 'danger'
+export function PageHeading({ title, description }) {
+  return (
+    <View style={styles.heading}>
+      <Title>{title}</Title>
+      {description ? <Muted>{description}</Muted> : null}
+    </View>
+  );
+}
+
+export function Divider() {
+  return <View style={styles.divider} />;
+}
+
 export function Button({ title, onPress, variant = 'primary', loading = false, disabled = false, big = false, style }) {
   const v = buttonVariants[variant];
   const isDisabled = disabled || loading;
@@ -54,6 +85,9 @@ export function Button({ title, onPress, variant = 'primary', loading = false, d
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.button,
         big && styles.buttonBig,
@@ -62,11 +96,8 @@ export function Button({ title, onPress, variant = 'primary', loading = false, d
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={v.fg} />
-      ) : (
-        <Text style={[styles.buttonText, big && styles.buttonTextBig, { color: v.fg }]}>{title}</Text>
-      )}
+      {loading ? <ActivityIndicator color={v.fg} size="small" /> : null}
+      <Text style={[styles.buttonText, big && styles.buttonTextBig, { color: v.fg }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -76,6 +107,7 @@ const buttonVariants = {
   secondary: { bg: colors.white, fg: colors.primary, border: colors.border },
   success: { bg: colors.success, fg: colors.white, border: colors.success },
   danger: { bg: colors.danger, fg: colors.white, border: colors.danger },
+  destructive: { bg: colors.dangerSoft, fg: colors.dangerText, border: '#ECC6CD' },
 };
 
 // Labeled text input with an optional error under it.
@@ -86,19 +118,19 @@ export function Field({ label, error, style, ...inputProps }) {
       <TextInput
         style={[styles.input, inputProps.multiline && styles.inputMultiline, error && { borderColor: colors.danger }]}
         placeholderTextColor={colors.muted}
+        accessibilityLabel={label}
         {...inputProps}
       />
-      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.fieldError}>{error}</Text> : null}
     </View>
   );
 }
 
-// Colored pill for a status like 'approved' or 'pending'.
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, label }) {
   const s = statusColors[status] ?? { fg: colors.muted, bg: colors.border, label: status };
   return (
     <View style={[styles.badge, { backgroundColor: s.bg }]}>
-      <Text style={[styles.badgeText, { color: s.fg }]}>{s.label}</Text>
+      <Text style={[styles.badgeText, { color: s.fg }]}>{label ?? s.label}</Text>
     </View>
   );
 }
@@ -106,76 +138,88 @@ export function StatusBadge({ status }) {
 export function Flags({ flags }) {
   if (!flags?.length) return null;
   return (
-    <View style={styles.flags}>
-      {flags.map((f) => (
-        <View key={f} style={styles.flag}>
-          <Text style={styles.flagText}>{flagLabels[f] ?? f}</Text>
-        </View>
-      ))}
-    </View>
+    <Muted style={styles.flagText}>{flags.map((f) => flagLabels[f] ?? f).join(' · ')}</Muted>
   );
 }
 
 export function ProgressBar({ percent }) {
+  const value = Math.min(100, Math.max(0, Number(percent) || 0));
   return (
-    <View style={styles.progressTrack}>
-      <View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, percent))}%` }]} />
+    <View
+      style={styles.progressTrack}
+      accessibilityRole="progressbar"
+      accessibilityLabel="OJT progress"
+      accessibilityValue={{ min: 0, max: 100, now: value }}
+    >
+      <View style={[styles.progressFill, { width: `${value}%` }]} />
     </View>
   );
 }
 
 // Label on the left, value on the right.
-export function InfoRow({ label, value }) {
+export function InfoRow({ label, value, stacked = false }) {
   return (
-    <View style={styles.infoRow}>
-      <Text style={styles.muted}>{label}</Text>
-      <Text style={styles.infoValue}>{value ?? '—'}</Text>
+    <View style={stacked ? styles.stackedRow : styles.infoRow}>
+      <Text style={[typography.muted, !stacked && styles.infoLabel]}>{label}</Text>
+      <Text style={[styles.infoValue, !stacked && styles.alignedValue]}>{value ?? '—'}</Text>
     </View>
   );
 }
 
 // type: 'info' | 'success' | 'warning' | 'error'
-export function Notice({ type = 'info', children, style }) {
+export function Notice({ type = 'info', title, children, style }) {
   const palette = {
     info: [colors.primarySoft, colors.primaryDark],
-    success: [colors.successSoft, colors.success],
-    warning: [colors.warningSoft, colors.warning],
-    error: [colors.dangerSoft, colors.danger],
+    success: [colors.successSoft, colors.successText],
+    warning: [colors.warningSoft, colors.warningText],
+    error: [colors.dangerSoft, colors.dangerText],
   }[type];
   return (
-    <View style={[styles.notice, { backgroundColor: palette[0] }, style]}>
-      <Text style={{ color: palette[1], fontWeight: '600' }}>{children}</Text>
+    <View accessibilityLiveRegion={type === 'error' ? 'assertive' : 'polite'} style={[styles.notice, { backgroundColor: palette[0] }, style]}>
+      {title ? <Text style={[typography.body, styles.noticeTitle, { color: palette[1] }]}>{title}</Text> : null}
+      {children ? <Text style={[typography.body, { color: palette[1] }]}>{children}</Text> : null}
     </View>
   );
 }
 
-export function Loading() {
+export function Loading({ label = 'Loading…' }) {
   return (
     <View style={styles.center}>
       <ActivityIndicator size="large" color={colors.primary} />
+      <Muted>{label}</Muted>
     </View>
   );
 }
 
-export function EmptyState({ text }) {
-  return <Muted style={styles.empty}>{text}</Muted>;
+export function EmptyState({ title, text }) {
+  return (
+    <Card style={styles.empty}>
+      {title ? <Subtitle>{title}</Subtitle> : null}
+      {text ? <Muted>{text}</Muted> : null}
+    </Card>
+  );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  screenContent: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
+  scroll: { flex: 1 },
+  background: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  scrollContent: { flexGrow: 1 },
+  screenContent: { flexGrow: 1, width: '100%', maxWidth: 600, alignSelf: 'center', padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
+  tabScreenContent: { paddingTop: spacing.xl },
+  heading: { gap: spacing.xs, marginBottom: spacing.xs },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
-    gap: spacing.sm,
+    gap: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 16, fontWeight: '700', color: colors.text },
-  muted: { fontSize: 14, color: colors.muted },
   button: {
+    flexDirection: 'row',
+    gap: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
     paddingVertical: 12,
@@ -184,9 +228,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 46,
   },
-  buttonBig: { paddingVertical: 20, borderRadius: radius.lg, minHeight: 72 },
-  buttonText: { fontSize: 15, fontWeight: '700' },
-  buttonTextBig: { fontSize: 22, letterSpacing: 0.5 },
+  buttonBig: { minHeight: 54 },
+  buttonText: { flexShrink: 1, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  buttonTextBig: { fontSize: 17 },
   field: { gap: spacing.xs },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: {
@@ -196,21 +240,24 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
+    minHeight: 46,
     fontSize: 16,
     color: colors.text,
   },
   inputMultiline: { minHeight: 96, textAlignVertical: 'top' },
-  fieldError: { color: colors.danger, fontSize: 13 },
-  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  flags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  flag: { backgroundColor: colors.background, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  flagText: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  progressTrack: { height: 8, backgroundColor: colors.border, borderRadius: radius.pill, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: radius.pill },
+  fieldError: { color: colors.dangerText, fontSize: 13 },
+  badge: { alignSelf: 'flex-start', flexShrink: 1, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm },
+  badgeText: { fontSize: 13, fontWeight: '700' },
+  flagText: { fontSize: 13 },
+  progressTrack: { height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: 4 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
-  infoValue: { fontSize: 14, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
-  notice: { borderRadius: radius.md, padding: spacing.md },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
-  empty: { textAlign: 'center', paddingVertical: spacing.xl },
+  stackedRow: { gap: spacing.xs },
+  infoLabel: { maxWidth: '48%' },
+  infoValue: { ...typography.body, fontWeight: '600', flexShrink: 1 },
+  alignedValue: { textAlign: 'right', maxWidth: '62%' },
+  notice: { borderRadius: radius.md, padding: spacing.md, gap: spacing.xs },
+  noticeTitle: { fontWeight: '700' },
+  center: { flex: 1, gap: spacing.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
+  empty: { gap: spacing.xs, paddingVertical: spacing.lg },
 });

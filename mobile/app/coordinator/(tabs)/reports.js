@@ -1,14 +1,14 @@
 // Coordinator report (DFD 7.0 "Generate Reports"): attendance and progress of
 // my students for a date range, plus a CSV export to share (Gmail, Messenger,
 // Drive...) that opens in Excel or Google Sheets.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { api, describeError } from '../../../src/api';
 import { addDays, formatDate, formatHours, manilaToday, pickerToYmd, ymdToPicker } from '../../../src/time';
 import DateTimeField from '../../../src/components/DateTimeField';
-import { Button, Card, EmptyState, InfoRow, Muted, Notice, ProgressBar, Screen, Subtitle } from '../../../src/components/ui';
+import { Button, Card, Divider, EmptyState, InfoRow, Muted, Notice, PageHeading, ProgressBar, Screen, Subtitle } from '../../../src/components/ui';
 import { colors, radius, spacing } from '../../../src/theme';
 
 // Quick date ranges. Weeks start on Monday.
@@ -28,15 +28,20 @@ export default function Reports() {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(null); // null | 'report' | 'csv'
   const [error, setError] = useState(null);
+  const processing = useRef(false);
   const range = `from=${pickerToYmd(from)}&to=${pickerToYmd(to)}`;
 
   function setRange(newFrom, newTo) {
     setFrom(newFrom);
     setTo(newTo);
     setReport(null); // the shown report no longer matches the dates
+    setError(null);
   }
 
   async function generate() {
+    if (processing.current) return;
+    if (pickerToYmd(from) > pickerToYmd(to)) return setError('Choose an end date on or after the start date.');
+    processing.current = true;
     setBusy('report');
     setError(null);
     try {
@@ -44,11 +49,14 @@ export default function Reports() {
     } catch (err) {
       setError(describeError(err));
     } finally {
+      processing.current = false;
       setBusy(null);
     }
   }
 
   async function exportCsv() {
+    if (processing.current) return;
+    processing.current = true;
     setBusy('csv');
     setError(null);
     try {
@@ -63,26 +71,35 @@ export default function Reports() {
     } catch (err) {
       setError(describeError(err));
     } finally {
+      processing.current = false;
       setBusy(null);
     }
   }
 
   return (
-    <Screen>
+    <Screen bottomInset={false}>
+      <PageHeading title="Reports" description="Review attendance for a date range or export it as CSV." />
       <Card>
         <Subtitle>Date range</Subtitle>
         <View style={styles.quick}>
           {quickRanges(today).map((r) => (
-            <Pressable key={r.label} style={styles.chip} onPress={() => setRange(ymdToPicker(r.from), ymdToPicker(r.to))}>
+            <Pressable
+              key={r.label}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !!busy }}
+              style={styles.preset}
+              disabled={!!busy}
+              onPress={() => setRange(ymdToPicker(r.from), ymdToPicker(r.to))}
+            >
               <Text style={styles.chipText}>{r.label}</Text>
             </Pressable>
           ))}
         </View>
         <View style={styles.row}>
-          <DateTimeField label="From" mode="date" value={from} onChange={(d) => setRange(d, to)} maximumDate={ymdToPicker(today)} />
-          <DateTimeField label="To" mode="date" value={to} onChange={(d) => setRange(from, d)} maximumDate={ymdToPicker(today)} />
+          <DateTimeField label="From" mode="date" value={from} onChange={(d) => setRange(d, to)} maximumDate={ymdToPicker(today)} disabled={!!busy} />
+          <DateTimeField label="To" mode="date" value={to} onChange={(d) => setRange(from, d)} maximumDate={ymdToPicker(today)} disabled={!!busy} />
         </View>
-        <Button title="Generate report" onPress={generate} loading={busy === 'report'} disabled={!!busy} />
+        <Button title={busy === 'report' ? 'Generating report…' : 'Generate report'} onPress={generate} loading={busy === 'report'} disabled={!!busy} />
       </Card>
 
       {error ? <Notice type="error">{error}</Notice> : null}
@@ -105,6 +122,7 @@ export default function Reports() {
             <Card key={student.id}>
               <Subtitle>{student.full_name}</Subtitle>
               <Muted>{student.student_no} · {student.company_name ?? 'No company'}</Muted>
+              <Divider />
               <InfoRow label="Approved hours" value={`${formatHours(summary.approved_hours)} h`} />
               {summary.pending_review_hours > 0 ? (
                 <InfoRow label="Waiting for review" value={`${formatHours(summary.pending_review_hours)} h`} />
@@ -114,6 +132,7 @@ export default function Reports() {
               <InfoRow label="Late / undertime days" value={`${summary.late_days} / ${summary.undertime_days}`} />
               {summary.incomplete_records > 0 ? <InfoRow label="Missing time-outs" value={summary.incomplete_records} /> : null}
 
+              <Divider />
               <Text style={styles.progressTitle}>Overall OJT progress · {Math.round(progress.progress_percent)}%</Text>
               <ProgressBar percent={progress.progress_percent} />
               <Muted>
@@ -123,25 +142,23 @@ export default function Reports() {
             </Card>
           ))}
         </>
-      ) : (
-        <Muted style={styles.center}>Pick a date range, then tap Generate report.</Muted>
-      )}
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
+  preset: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
+    borderColor: colors.border,
   },
   chipText: { color: colors.primaryDark, fontWeight: '700', fontSize: 13 },
-  row: { flexDirection: 'row', gap: spacing.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   center: { textAlign: 'center' },
   progressTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginTop: spacing.sm },
 });

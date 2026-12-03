@@ -14,13 +14,14 @@ const FORMAT_VERSION = 1;
 // deletes in the reverse order, so foreign keys are always satisfied.
 const DATA_TABLES = [
   'roles', 'users', 'companies', 'holidays', 'student_profiles', 'schedules',
-  'attendance_records', 'correction_requests', 'evaluations', 'push_tokens', 'consents',
+  'attendance_records', 'attendance_proof_photos', 'correction_requests', 'evaluations', 'push_tokens', 'consents',
   'profile_photos', 'mobile_notifications',
 ];
 // History is never deleted, not even by a restore: rows from the file that
 // are missing are added back, and everything newer is kept.
 const HISTORY_TABLES = ['backup_history', 'audit_logs'];
 const ALL_TABLES = [...DATA_TABLES, ...HISTORY_TABLES];
+const PRIMARY_KEY_COLUMNS = { attendance_proof_photos: 'attendance_record_id' };
 // (These names are fixed constants, never user input, so it's safe to put
 // them directly into SQL text.)
 
@@ -160,13 +161,13 @@ async function restoreBackup(db, backup) {
   for (const table of HISTORY_TABLES) {
     await db.query(
       `INSERT INTO ${table} SELECT * FROM json_populate_recordset(NULL::${table}, $1::json)
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (${PRIMARY_KEY_COLUMNS[table] ?? 'id'}) DO NOTHING`,
       [JSON.stringify(backup.tables[table])],
     );
   }
 
   // 4. New rows must get ids AFTER the restored ones (student_profiles has no id column).
-  for (const table of ALL_TABLES.filter((t) => !['student_profiles', 'profile_photos'].includes(t))) {
+  for (const table of ALL_TABLES.filter((t) => !['student_profiles', 'profile_photos', 'attendance_proof_photos'].includes(t))) {
     await db.query(
       `SELECT setval(pg_get_serial_sequence('${table}', 'id'), COALESCE((SELECT max(id) FROM ${table}), 0) + 1, false)`,
     );

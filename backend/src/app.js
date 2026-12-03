@@ -39,7 +39,7 @@ function createApp({ checkDatabase }) {
   // A restore uploads a whole backup file, so that route accepts bigger bodies.
   // (It must come before the normal 100 kb limit below.)
   app.use('/admin/restore', express.json({ limit: '20mb' }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '500kb' }));
 
   // Public health check, used by the uptime monitor (keeps Render awake).
   // Returns 503 when the database is unreachable so monitors flag it.

@@ -1,7 +1,7 @@
 // Used two ways:
 // - FORCED on first login (temporary password from the admin), and
 // - voluntarily, from the Profile screen.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../src/auth';
@@ -16,10 +16,14 @@ export default function ChangePassword() {
   const [confirmNext, setConfirmNext] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const saving = useRef(false);
 
   async function submit() {
+    if (saving.current) return;
+    if (!current) return setError('Enter your current password.');
     if (next.length < 8) return setError('The new password must be at least 8 characters.');
     if (next !== confirmNext) return setError('The new passwords do not match.');
+    saving.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -35,6 +39,7 @@ export default function ChangePassword() {
         router.back();
       }
     } catch (err) {
+      saving.current = false;
       setError(describeError(err));
       setBusy(false);
     }
@@ -53,14 +58,16 @@ export default function ChangePassword() {
           value={current}
           onChangeText={setCurrent}
           secureTextEntry
+          autoComplete="current-password"
+          editable={!busy}
         />
-        <Field label="New password" value={next} onChangeText={setNext} secureTextEntry />
-        <Field label="Repeat new password" value={confirmNext} onChangeText={setConfirmNext} secureTextEntry />
+        <Field label="New password" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" editable={!busy} />
+        <Field label="Repeat new password" value={confirmNext} onChangeText={setConfirmNext} secureTextEntry editable={!busy} />
         <Muted>At least 8 characters.</Muted>
         {error ? <Notice type="error">{error}</Notice> : null}
-        <Button title="Save new password" onPress={submit} loading={busy} />
+        <Button title={busy ? 'Saving password…' : 'Save new password'} onPress={submit} loading={busy} />
       </Card>
-      {forced ? <Button title="Log out" variant="secondary" onPress={logout} /> : null}
+      {forced ? <Button title="Log out" variant="destructive" onPress={logout} disabled={busy} /> : null}
     </Screen>
   );
 }

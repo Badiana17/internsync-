@@ -2,20 +2,25 @@
 // "behind schedule / on track" badge.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { api } from '../../../src/api';
 import { useLoad } from '../../../src/useLoad';
 import { formatHours, formatShiftTime, formatTime } from '../../../src/time';
-import { EmptyState, Loading, Muted, Notice, ProgressBar, Screen } from '../../../src/components/ui';
+import { Button, EmptyState, Loading, Muted, Notice, PageHeading, ProgressBar, Screen } from '../../../src/components/ui';
 import { colors, radius, spacing } from '../../../src/theme';
 
 export default function MyStudents() {
-  const { data, error, loading, refreshing, refresh } = useLoad(() => api('/students'));
+  const { data, error, loading, refreshing, refresh, reload } = useLoad(() => api('/students'));
 
-  if (loading) return <Loading />;
+  if (loading) return <Loading label="Loading assigned students…" />;
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
-      {error ? <Notice type="error">{error}</Notice> : null}
+    <Screen bottomInset={false} refreshing={refreshing} onRefresh={refresh}>
+      <PageHeading title="My Students" description="Attendance and OJT progress for your assigned students." />
+      {error ? (
+        <>
+          <Notice type="error">{error}</Notice>
+          <Button title="Try again" variant="secondary" onPress={reload} />
+        </>
+      ) : null}
       {data?.students.length === 0 ? <EmptyState text="No students are assigned to you yet." /> : null}
       {data?.students.map((s) => {
         const p = s.progress;
@@ -24,6 +29,8 @@ export default function MyStudents() {
           <Pressable
             key={s.id}
             onPress={() => router.push(`/coordinator/students/${s.id}`)}
+            accessibilityRole="button"
+            accessibilityHint="Opens the student’s attendance and schedule"
             style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
           >
             <View style={styles.top}>
@@ -32,7 +39,7 @@ export default function MyStudents() {
             </View>
             <Muted>
               {s.student_no} · {s.company_name ?? 'No company yet'}
-              {s.is_active ? '' : ' · DEACTIVATED'}
+              {s.is_active ? '' : ' · Deactivated'}
             </Muted>
             <TodayStatus today={s.today} />
             <ProgressBar percent={p.progress_percent} />
@@ -58,21 +65,16 @@ function TodayStatus({ today }) {
   const shift = today.shift_start ? formatShiftTime(today.shift_start) : null;
   const look = {
     timed_in: today.arrived_late
-      ? ['log-in-outline', colors.warning, `In since ${formatTime(today.time_in)} · late`]
-      : ['log-in-outline', colors.success, `In since ${formatTime(today.time_in)}`],
-    done: ['checkmark-done', colors.muted, `Done for today (in ${formatTime(today.time_in)}${today.arrived_late ? ', late' : ''})`],
-    late: ['alert-circle', colors.danger, `Not in yet · shift started ${shift}`],
-    not_yet: ['time-outline', colors.muted, `Shift starts ${shift}`],
-    off: ['moon-outline', colors.muted, 'No shift today'],
+      ? [colors.warningText, `In since ${formatTime(today.time_in)} · late`]
+      : [colors.successText, `In since ${formatTime(today.time_in)}`],
+    done: [colors.muted, `Done for today (in ${formatTime(today.time_in)}${today.arrived_late ? ', late' : ''})`],
+    late: [colors.warningText, `Not in yet · shift started ${shift}`],
+    not_yet: [colors.muted, `Shift starts ${shift}`],
+    off: [colors.muted, 'No shift today'],
   }[today.status];
   if (!look) return null;
-  const [icon, color, text] = look;
-  return (
-    <View style={styles.today}>
-      <Ionicons name={icon} size={16} color={color} />
-      <Text style={[styles.todayText, today.status === 'late' && { color: colors.danger }]}>{text}</Text>
-    </View>
-  );
+  const [color, text] = look;
+  return <Text style={[styles.todayText, { color }]}>{text}</Text>;
 }
 
 // "Behind schedule" (half a day short or more, compared with every scheduled
@@ -81,27 +83,14 @@ function Pace({ progress: p }) {
   if (p.completed || p.expected_hours === 0) return null;
   const behind = p.behind_schedule;
   return (
-    <View style={[styles.pace, { backgroundColor: behind ? colors.warningSoft : colors.successSoft }]}>
-      <Ionicons name={behind ? 'warning' : 'checkmark-circle'} size={16} color={behind ? colors.warning : colors.success} />
-      <Text style={styles.paceText}>
-        {behind ? `${formatHours(p.behind_hours)} h behind schedule` : 'On track'}
-      </Text>
-    </View>
+    <Text style={[styles.paceText, { color: behind ? colors.warningText : colors.successText }]}>
+      {behind ? `${formatHours(p.behind_hours)} h behind schedule` : 'On track'}
+    </Text>
   );
 }
 
 const styles = StyleSheet.create({
-  pace: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  paceText: { fontSize: 13, fontWeight: '700', color: colors.text },
-  today: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  paceText: { fontSize: 13, fontWeight: '600' },
   todayText: { fontSize: 14, fontWeight: '600', color: colors.text },
   card: {
     backgroundColor: colors.card,
@@ -111,8 +100,8 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.sm,
   },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  name: { fontSize: 16, fontWeight: '700', color: colors.text },
-  percent: { fontSize: 16, fontWeight: '800', color: colors.primary },
-  waiting: { color: colors.warning, fontWeight: '700' },
+  top: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'space-between', alignItems: 'center' },
+  name: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.text },
+  percent: { fontSize: 15, fontWeight: '700', color: colors.primary },
+  waiting: { color: colors.warningText, fontWeight: '600' },
 });

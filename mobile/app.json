@@ -42,10 +42,15 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#2563EB",
+          "color": "#2457C5",
           "defaultChannel": "default"
         }
       ],
+      ["expo-image-picker", {
+        "photosPermission": "Choose a photo to display on your InternSync profile.",
+          "cameraPermission": "Take a photo when you time in to provide attendance proof.",
+        "microphonePermission": false
+      }],
       "expo-dev-client",
       "expo-sharing"
     ],

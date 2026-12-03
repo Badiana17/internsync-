@@ -43,25 +43,28 @@ export function AuthProvider({ children }) {
   }, []);
 
   // On app start: restore the saved session if it hasn't expired.
-  const restore = useCallback(async () => {
-    setStatus('loading');
-    const token = await SecureStore.getItemAsync(TOKEN_KEY);
-    const expires = Number(await SecureStore.getItemAsync(EXPIRES_KEY));
-    if (!token || !expires || expires <= Date.now()) {
-      await clearSession();
-      return;
-    }
-    setAuthToken(token);
-    expiresAt.current = expires;
-    try {
+  const restore = useCallback(() => {
+    return SecureStore.getItemAsync(TOKEN_KEY).then(async (token) => {
+      const expires = Number(await SecureStore.getItemAsync(EXPIRES_KEY));
+      if (!token || !expires || expires <= Date.now()) {
+        await clearSession();
+        return;
+      }
+      setAuthToken(token);
+      expiresAt.current = expires;
       const { user: me } = await api('/auth/me');
       setUser(me);
       setStatus('signedIn');
-    } catch (err) {
+    }).catch(async (err) => {
       if (err instanceof ApiError && err.status === 401) await clearSession();
       else setStatus('offline'); // keep the token; the user can retry
-    }
+    });
   }, [clearSession]);
+
+  const retryRestore = useCallback(() => {
+    setStatus('loading');
+    return restore();
+  }, [restore]);
 
   useEffect(() => {
     setUnauthorizedHandler((message) => clearSession(message || 'Your session has expired. Please log in again.'));
@@ -119,11 +122,11 @@ export function AuthProvider({ children }) {
       ready: signedIn && !needsPassword && !needsConsent, // fully set up: show the role's home
       login,
       logout,
-      restore,
+      restore: retryRestore,
       saveSession, // used after a password change (the server returns a new token)
       refreshUser,
     };
-  }, [status, user, notice, login, logout, restore, saveSession, refreshUser]);
+  }, [status, user, notice, login, logout, retryRestore, saveSession, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

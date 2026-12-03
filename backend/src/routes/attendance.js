@@ -2,13 +2,14 @@
 // phone only sends its GPS position (or nothing).
 const express = require('express');
 const { z } = require('zod');
+const sharp = require('sharp');
 const { pool, withTransaction } = require('../db');
 const { authenticate, requireRole, requireSetupComplete } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { HttpError } = require('../middleware/errors');
 const { writeAudit } = require('../services/audit');
 const { manilaDate, formatManilaTime } = require('../services/time');
-const { scheduleForDate } = require('../services/hours');
+const { scheduleForDate, shiftTimes } = require('../services/hours');
 const { loadSchedules } = require('../services/schedules');
 const { evaluateTimeIn, evaluateTimeOut, formatRecord } = require('../services/attendance');
 const { punchAlert } = require('../services/coordinatorAlerts');
@@ -30,6 +31,7 @@ const locationSchema = z
   .strictObject({
     latitude: z.number().min(-90).max(90).optional(),
     longitude: z.number().min(-180).max(180).optional(),
+    proof_photo: z.string().min(4).max(43692).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
   })
   .refine((d) => (d.latitude === undefined) === (d.longitude === undefined), 'Send both latitude and longitude, or neither.');
 
@@ -82,6 +84,16 @@ async function serverNow(db) {
 
 router.post('/time-in', validateBody(locationSchema), async (req, res) => {
   const location = toLocation(req.body);
+  let proofPhoto;
+  try {
+    if (req.body.proof_photo) {
+    const source = Buffer.from(req.body.proof_photo, 'base64');
+    if (source.length > 32768 || source.toString('base64') !== req.body.proof_photo || (await sharp(source, { limitInputPixels: 2_000_000 }).metadata()).format !== 'jpeg') throw new Error('invalid');
+    proofPhoto = (await sharp(source).rotate().resize(192, 192, { fit: 'cover' }).jpeg({ quality: 70 }).toBuffer()).toString('base64');
+    }
+  } catch {
+    throw new HttpError(400, 'The proof photo could not be processed. Please take another photo.');
+  }
 
   const { record, distance_m, schedule, coordinatorId } = await withTransaction(async (db) => {
     const student = await lockStudent(db, req.user.id);
@@ -94,8 +106,22 @@ router.post('/time-in', validateBody(locationSchema), async (req, res) => {
 
     const timeIn = await serverNow(db);
     const workDate = manilaDate(timeIn); // "today" in Manila, not UTC
+    const { rows: [alreadyTimedIn] } = await db.query(
+      'SELECT id FROM attendance_records WHERE student_id = $1 AND work_date = $2 LIMIT 1',
+      [req.user.id, workDate],
+    );
+    if (alreadyTimedIn) {
+      throw new HttpError(409, 'You can only time in once per day. Contact your coordinator if you need an attendance correction.', { code: 'ALREADY_TIMED_IN_TODAY' });
+    }
     const schedule = scheduleForDate(await loadSchedules(db, req.user.id), workDate);
     const { rowCount: holidayCount } = await db.query('SELECT 1 FROM holidays WHERE date = $1', [workDate]);
+    if (!schedule || !schedule.shift_start || holidayCount > 0) {
+      throw new HttpError(409, 'There is no assigned work shift today, so time in is unavailable.', { code: 'NO_SCHEDULE_TODAY' });
+    }
+    const { start, end } = shiftTimes(schedule, workDate);
+    if (new Date(timeIn) < start || new Date(timeIn) > end) {
+      throw new HttpError(409, `Time in is available only during your assigned shift (${formatManilaTime(start)}–${formatManilaTime(end)}).`, { code: 'OUTSIDE_SCHEDULE' });
+    }
     const result = evaluateTimeIn({
       timeIn, workDate, schedule, isHoliday: holidayCount > 0, location, company: student,
     });
@@ -111,6 +137,9 @@ router.post('/time-in', validateBody(locationSchema), async (req, res) => {
       module: 'attendance',
       details: { record_id: created.id, work_date: workDate, status: result.status, flags: result.flags, distance_m: result.distance_m },
     });
+    if (proofPhoto) {
+      await db.query('INSERT INTO attendance_proof_photos (attendance_record_id, jpeg_base64) VALUES ($1, $2)', [created.id, proofPhoto]);
+    }
     if (result.status === 'pending') {
       await writeAudit(db, req, { action: 'attendance_flagged', module: 'attendance', details: { record_id: created.id, flags: result.flags } });
     }

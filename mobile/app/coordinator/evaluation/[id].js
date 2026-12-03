@@ -1,7 +1,7 @@
 // OJT Evaluation Form for one student: rate the 20 job factors (1-5), save as
 // a draft or submit, and share the filled-in PDF of the school's form.
 // Name, course, company and dates are pre-filled by the server.
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -39,21 +39,19 @@ const toForm = (e) => ({
 export default function Evaluation() {
   const { id } = useLocalSearchParams();
   const { data, error, loading, reload } = useLoad(() => api(`/students/${id}/evaluation`));
-  const [form, setForm] = useState(null);
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(null); // null | 'save' | 'submit' | 'pdf'
-  const [message, setMessage] = useState(null); // { type, text }
-
-  // Fill the form once; later reloads (e.g. coming back to the screen) keep unsaved edits.
-  useEffect(() => {
-    if (data && !form) setForm(toForm(data.evaluation));
-  }, [data, form]);
 
   if (loading) return <Loading />;
-  if (!data) return <Screen><Notice type="error">{error}</Notice></Screen>;
-  if (!form) return <Loading />;
+  if (!data) return <Screen><Notice type="error">{error}</Notice><Button title="Try again" onPress={reload} /></Screen>;
+  return <EvaluationForm key={String(id)} id={id} data={data} reload={reload} />;
+}
 
+function EvaluationForm({ id, data, reload }) {
   const { student, form: paper, evaluation } = data;
+  const [form, setForm] = useState(() => toForm(evaluation));
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(null); // null | 'save' | 'submit' | 'pdf'
+  const [message, setMessage] = useState(null);
+  const processing = useRef(false);
   const submitted = evaluation.status === 'submitted';
   const sum = summarize(paper.areas, paper.grade_table, form.ratings);
 
@@ -67,17 +65,15 @@ export default function Evaluation() {
   }
 
   async function save(submit) {
-    if (submit && !submitted) {
-      const ok = await confirm(
-        'Submit evaluation?',
-        `Total ${sum.total}/100, grade equivalent ${sum.grade}. You can still correct it later; every change is logged.`,
-        'Submit',
-      );
-      if (!ok) return;
-    }
-    setBusy(submit ? 'submit' : 'save');
-    setMessage(null);
+    if (processing.current) return;
+    processing.current = true;
     try {
+      if (submit && !submitted) {
+        const ok = await confirm('Submit evaluation?', `Total ${sum.total}/100, grade equivalent ${sum.grade}.`, 'Submit');
+        if (!ok) return;
+      }
+      setBusy(submit ? 'submit' : 'save');
+      setMessage(null);
       const res = await api(`/students/${id}/evaluation`, {
         method: 'PUT',
         body: {
@@ -94,11 +90,14 @@ export default function Evaluation() {
     } catch (err) {
       setMessage({ type: 'error', text: describeError(err) });
     } finally {
+      processing.current = false;
       setBusy(null);
     }
   }
 
   async function sharePdf() {
+    if (processing.current) return;
+    processing.current = true;
     setBusy('pdf');
     setMessage(null);
     try {
@@ -108,6 +107,7 @@ export default function Evaluation() {
     } catch (err) {
       setMessage({ type: 'error', text: describeError(err) });
     } finally {
+      processing.current = false;
       setBusy(null);
     }
   }
@@ -125,23 +125,25 @@ export default function Evaluation() {
         ) : (
           <Notice type="warning">{evaluation.exists ? 'Draft: not submitted yet' : 'Not started yet'}</Notice>
         )}
-        <Muted>Students can't see this evaluation.</Muted>
+        <Muted>Only authorized staff can view this evaluation.</Muted>
       </Card>
 
       <Card>
         <Subtitle>Form details</Subtitle>
-        <Field label="Cooperating office" value={form.cooperating_office} onChangeText={(v) => change('cooperating_office', v)} />
+        <Field label="Cooperating office" value={form.cooperating_office} onChangeText={(v) => change('cooperating_office', v)} editable={!busy} />
         <DateTimeField
           label="Inclusive date: From"
           value={ymdToPicker(form.period_from || pickerToYmd(new Date()))}
           onChange={(d) => change('period_from', pickerToYmd(d))}
+          disabled={!!busy}
         />
         <DateTimeField
           label="Inclusive date: To"
           value={ymdToPicker(form.period_to || pickerToYmd(new Date()))}
           onChange={(d) => change('period_to', pickerToYmd(d))}
+          disabled={!!busy}
         />
-        <Field label="Your position" value={form.rater_position} onChangeText={(v) => change('rater_position', v)} />
+        <Field label="Your position" value={form.rater_position} onChangeText={(v) => change('rater_position', v)} editable={!busy} />
       </Card>
 
       <Muted style={styles.center}>5 Excellent · 4 Very Good · 3 Good · 2 Poor · 1 Needs Improvement</Muted>
@@ -165,7 +167,8 @@ export default function Evaluation() {
                         key={n}
                         onPress={() => rate(i, n)}
                         accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
+                        disabled={!!busy}
+                        accessibilityState={{ checked: on, disabled: !!busy }}
                         accessibilityLabel={`${item}: ${n}, ${paper.scale[n]}`}
                         style={[styles.choice, on && styles.choiceOn]}
                       >
@@ -195,6 +198,7 @@ export default function Evaluation() {
           multiline
           maxLength={500}
           placeholder="Optional"
+          editable={!busy}
         />
         <Muted>About 2 lines fit on the printed form.</Muted>
       </Card>
@@ -225,7 +229,7 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', gap: spacing.sm },
   choice: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,

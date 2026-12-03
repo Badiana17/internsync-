@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
 import WakeBanner from '../src/components/WakeBanner';
 import { usePushNotifications } from '../src/notifications';
-import { colors } from '../src/theme';
+import { stackHeader } from '../src/theme';
 
 export default function RootLayout() {
   return (
@@ -28,7 +28,7 @@ function RootStack() {
   // After login (and consent), register this phone for push notifications.
   usePushNotifications(ready);
   return (
-    <Stack screenOptions={{ headerShown: false, headerTintColor: colors.primary }}>
+    <Stack screenOptions={{ ...stackHeader, headerShown: false }}>
       <Stack.Screen name="index" />
 
       <Stack.Protected guard={status === 'signedOut'}>

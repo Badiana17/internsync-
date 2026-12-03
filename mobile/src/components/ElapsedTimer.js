@@ -16,7 +16,7 @@ function formatElapsed(totalSeconds) {
 }
 
 export default function ElapsedTimer({ timeIn, shiftEnd }) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -30,7 +30,7 @@ export default function ElapsedTimer({ timeIn, shiftEnd }) {
       </Text>
       <Text style={styles.detail}>
         Since {formatTime(timeIn)}
-        {shiftEnd ? ` · shift ends ${formatShiftTime(shiftEnd)}` : ''}
+        {shiftEnd ? ` · scheduled end ${formatShiftTime(shiftEnd)}` : ''}
       </Text>
     </View>
   );
@@ -38,13 +38,12 @@ export default function ElapsedTimer({ timeIn, shiftEnd }) {
 
 const styles = StyleSheet.create({
   box: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    padding: spacing.md,
     gap: 2,
   },
-  label: { color: colors.primarySoft, fontSize: 14, fontWeight: '600' },
-  clock: { color: colors.white, fontSize: 48, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: 1 },
-  detail: { color: colors.primarySoft, fontSize: 14 },
+  label: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  clock: { color: colors.text, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  detail: { color: colors.muted, fontSize: 14 },
 });

@@ -5,6 +5,9 @@ const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n) => String(n).padStart(2, '0');
+const fullDate = new Intl.DateTimeFormat('en-PH', {
+  weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+});
 
 function toManila(moment) {
   return new Date(new Date(moment).getTime() + MANILA_OFFSET_MS);
@@ -31,11 +34,23 @@ export function formatDate(ymd, { year = true } = {}) {
   return year ? `${text}, ${d.getUTCFullYear()}` : text;
 }
 
+export function formatFullDate(ymd) {
+  return fullDate.format(new Date(`${ymd}T00:00:00+08:00`));
+}
+
+export function manilaGreeting(moment = Date.now()) {
+  const hour = toManila(moment).getUTCHours();
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 // ISO timestamp -> "Oct 26, 8:05 PM" (Manila)
-export function formatDateTime(iso) {
+export function formatDateTime(iso, { year = false } = {}) {
   if (!iso) return '—';
   const m = toManila(iso);
-  return `${MONTHS[m.getUTCMonth()]} ${m.getUTCDate()}, ${clock(m.getUTCHours(), m.getUTCMinutes())}`;
+  const date = `${MONTHS[m.getUTCMonth()]} ${m.getUTCDate()}${year ? `, ${m.getUTCFullYear()}` : ''}`;
+  return `${date}, ${clock(m.getUTCHours(), m.getUTCMinutes())}`;
 }
 
 // "08:00" (from a schedule) -> "8:00 AM"

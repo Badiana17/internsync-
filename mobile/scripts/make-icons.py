@@ -1,10 +1,11 @@
-﻿# Makes every app icon size from the InternSync logo (assets/logo-source.png,
+# Makes every app icon size from the InternSync logo (assets/logo-source.png,
 # 1024x1024: an ID badge on a lanyard with a check, on a blue rounded square)
 # and writes them to assets/ (Expo's source images) and to android/ (the
 # generated native project, which is not in git).
 #
 #   python scripts/make-icons.py      (run from the mobile/ folder; needs Pillow)
 import os
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
 SOURCE = 'assets/logo-source.png'
@@ -48,8 +49,8 @@ def silhouette(logo):
         for x in range(logo.width):
             r, g, b, a = src[x, y]
             light = min(r, g, b)
-            # Solid from light gray-blue up; a short ramp keeps the edges smooth.
-            out[x, y] = 0 if a < 128 else max(0, min(255, (light - 150) * 6))
+            # Solid from light gray-blue up; ignore the blue background gradient.
+            out[x, y] = 0 if a < 128 else max(0, min(255, (light - 175) * 8))
     white = Image.new('RGBA', logo.size, (255, 255, 255, 255))
     white.putalpha(alpha)
     return white
@@ -81,12 +82,15 @@ def round_icon(logo, size):
 
 
 def notification_icon(mono, size):
-    """Android status-bar icon: white shape on transparent, trimmed and padded."""
-    trimmed = mono.crop(mono.getchannel('A').getbbox())
+    """Android status-bar icon: white app-logo silhouette on transparent, trimmed and padded."""
+    bbox = mono.getchannel('A').point(lambda a: 255 if a >= 128 else 0).getbbox()
+    trimmed = mono.crop(bbox)
     side = max(trimmed.size)
     square = Image.new('RGBA', (side, side), CLEAR)
     square.alpha_composite(trimmed, ((side - trimmed.width) // 2, (side - trimmed.height) // 2))
-    return centered(square, size, 0.92)
+    # Android masks small icons into a launcher-like tile on some devices.
+    # Keep clear, even breathing room so the badge reads centered at 24 dp.
+    return centered(square, size, 0.72)
 
 
 def splash(logo, size):
@@ -112,6 +116,14 @@ def save(img, path, rgb=False):
 logo = load_logo()
 mono = silhouette(logo)
 
+DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
+save(notification_icon(mono, 96), 'assets/notification-icon.png')
+if os.path.isdir(RES):
+    for name, k in DENSITIES.items():
+        save(notification_icon(mono, int(24 * k)), f'{RES}/drawable-{name}/notification_icon.png')
+if '--notification-only' in sys.argv:
+    sys.exit()
+
 # Expo source images (used by "expo prebuild" if android/ is ever regenerated).
 icon = gradient(1024)
 icon.alpha_composite(logo)  # full-bleed square: iOS rounds the corners itself
@@ -119,7 +131,6 @@ save(icon, 'assets/icon.png', rgb=True)
 save(centered(logo, 512, ADAPTIVE_SCALE), 'assets/android-icon-foreground.png')
 save(gradient(512), 'assets/android-icon-background.png')
 save(centered(mono, 432, ADAPTIVE_SCALE), 'assets/android-icon-monochrome.png')
-save(notification_icon(mono, 96), 'assets/notification-icon.png')
 save(splash(logo, 1024), 'assets/splash-icon.png')
 save(centered(logo, 48, 1.0), 'assets/favicon.png')
 
@@ -131,10 +142,9 @@ if os.path.isdir(ADMIN):
     save(centered(logo, 128, 1.0), f'{ADMIN}/logo.png')
 
 # Android resources, per screen density.
-DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 if os.path.isdir(RES):
     for name, k in DENSITIES.items():
-        legacy, layer, splash_size, bar = int(48 * k), int(108 * k), int(288 * k), int(24 * k)
+        legacy, layer, splash_size = int(48 * k), int(108 * k), int(288 * k)
         folder = f'{RES}/mipmap-{name}'
         save(centered(logo, legacy, 0.92), f'{folder}/ic_launcher.webp')
         save(round_icon(logo, legacy), f'{folder}/ic_launcher_round.webp')
@@ -142,4 +152,3 @@ if os.path.isdir(RES):
         save(gradient(layer), f'{folder}/ic_launcher_background.webp')
         save(centered(mono, layer, ADAPTIVE_SCALE), f'{folder}/ic_launcher_monochrome.webp')
         save(splash(logo, splash_size), f'{RES}/drawable-{name}/splashscreen_logo.png')
-        save(notification_icon(mono, bar), f'{RES}/drawable-{name}/notification_icon.png')

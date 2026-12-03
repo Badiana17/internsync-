@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { api } from './api';
@@ -25,8 +26,30 @@ const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreCl
 
 // Last registration result, shown on the Profile screen.
 let status = { enabled: false, message: 'Not set up yet.' };
+const statusListeners = new Set();
+
 export function getPushStatus() {
   return status;
+}
+
+export function onPushStatusChange(listener) {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+export async function getNotificationPermission() {
+  try {
+    const permission = await Notifications.getPermissionsAsync();
+    return permission.granted;
+  } catch {
+    return null;
+  }
+}
+
+function updatePushStatus(next) {
+  status = next;
+  statusListeners.forEach((listener) => listener(next));
+  return next;
 }
 
 // Asks for permission and returns this phone's Expo push token,
@@ -37,7 +60,7 @@ async function getPushToken() {
     // The id must match the channelId the backend sends ('default').
     await Notifications.setNotificationChannelAsync('default', {
       name: 'InternSync',
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
     });
   }
   if (inExpoGo && Platform.OS === 'android') {
@@ -62,22 +85,20 @@ export async function registerForPushNotifications() {
   try {
     const { token, message } = await getPushToken();
     if (!token) {
-      status = { enabled: false, message };
-      return status;
+      return updatePushStatus({ enabled: false, message });
     }
     await api('/push-tokens', { method: 'POST', body: { token } });
-    status = { enabled: true, message: 'On. You will get reminders and updates on this phone.' };
+    return updatePushStatus({ enabled: true, message: 'Reminders and updates are enabled on this device.' });
   } catch (err) {
     // An APK built without Firebase (google-services.json) can't get a push token.
     const notSetUp = /firebase|googleServicesFile/i.test(err.message);
-    status = {
+    return updatePushStatus({
       enabled: false,
       message: notSetUp
         ? 'Push notifications are not set up in this version of the app yet. Everything else works normally.'
         : `Could not turn on notifications: ${err.message}`,
-    };
+    });
   }
-  return status;
 }
 
 // Used in the root layout: registers after login, and opens the right screen

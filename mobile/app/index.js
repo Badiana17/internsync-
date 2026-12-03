@@ -21,7 +21,7 @@ export default function Index() {
     return (
       <View style={styles.center}>
         <Text style={styles.brand}>InternSync</Text>
-        <Muted style={{ textAlign: 'center' }}>Can't reach the server. Check your internet connection.</Muted>
+        <Muted style={{ textAlign: 'center' }}>Can’t reach the server. Check your internet connection.</Muted>
         <Button title="Try again" onPress={restore} />
         <Button title="Log out" variant="secondary" onPress={logout} />
       </View>

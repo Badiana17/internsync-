@@ -1,6 +1,6 @@
 // Create or change a student's schedule. A change is saved as a NEW version
 // that starts on the chosen date; past days keep their old schedule.
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api, describeError } from '../../../src/api';
@@ -16,40 +16,42 @@ const WEEK = [
 
 export default function ScheduleForm() {
   const { id } = useLocalSearchParams();
-  const { data, error, loading } = useLoad(() => api(`/students/${id}/schedules`));
+  const { data, error, loading, reload } = useLoad(() => api(`/students/${id}/schedules`));
+
+  if (loading) return <Loading />;
+  if (!data) {
+    return (
+      <Screen>
+        <Notice type="error">{error}</Notice>
+        <Button title="Try again" onPress={reload} />
+      </Screen>
+    );
+  }
+  return <ScheduleEditor key={String(id)} id={id} data={data} error={error} />;
+}
+
+function ScheduleEditor({ id, data, error }) {
   const today = manilaToday();
-
-  const [days, setDays] = useState(['mon', 'tue', 'wed', 'thu', 'fri']);
-  const [start, setStart] = useState(ymdToPicker(today, '08:00'));
-  const [end, setEnd] = useState(ymdToPicker(today, '17:00'));
-  const [from, setFrom] = useState(ymdToPicker(today));
-  const [filled, setFilled] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
-
   // Newest version first. A change must start today or later, and after the latest version.
-  const latest = data?.schedules[0];
+  const latest = data.schedules[0];
   const earliest = latest ? [today, addDays(latest.effective_from, 1)].sort()[1] : null;
-
-  // Start the form from the current schedule, once it has loaded.
-  useEffect(() => {
-    if (!data || filled) return;
-    const current = data.schedules.find((s) => s.id === data.current_schedule_id) ?? latest;
-    if (current) {
-      setDays(current.days);
-      setStart(ymdToPicker(today, current.shift_start));
-      setEnd(ymdToPicker(today, current.shift_end));
-    }
-    if (earliest) setFrom(ymdToPicker(earliest));
-    setFilled(true);
-  }, [data, filled, latest, earliest, today]);
+  const current = data.schedules.find((s) => s.id === data.current_schedule_id) ?? latest;
+  const [days, setDays] = useState(current?.days ?? ['mon', 'tue', 'wed', 'thu', 'fri']);
+  const [start, setStart] = useState(() => ymdToPicker(today, current?.shift_start ?? '08:00'));
+  const [end, setEnd] = useState(() => ymdToPicker(today, current?.shift_end ?? '17:00'));
+  const [from, setFrom] = useState(() => ymdToPicker(earliest ?? today));
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [submitError, setSubmitError] = useState(null);
 
   function toggleDay(day) {
     setDays((list) => (list.includes(day) ? list.filter((d) => d !== day) : WEEK.map(([d]) => d).filter((d) => d === day || list.includes(d))));
   }
 
   async function save() {
+    if (saving.current) return;
     if (days.length === 0) return setSubmitError('Pick at least one workday.');
+    saving.current = true;
     setBusy(true);
     setSubmitError(null);
     try {
@@ -65,12 +67,12 @@ export default function ScheduleForm() {
       Alert.alert('Schedule saved', `The new schedule starts on ${formatDate(pickerToYmd(from))}.`);
       router.back();
     } catch (err) {
+      saving.current = false;
       setSubmitError(describeError(err));
       setBusy(false);
     }
   }
 
-  if (loading) return <Loading />;
   const nightShift = pickerToHhmm(end) <= pickerToHhmm(start);
 
   return (
@@ -83,15 +85,22 @@ export default function ScheduleForm() {
           {WEEK.map(([key, label]) => {
             const on = days.includes(key);
             return (
-              <Pressable key={key} onPress={() => toggleDay(key)} style={[styles.day, on && styles.dayOn]}>
+              <Pressable
+                key={key}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on, disabled: busy }}
+                disabled={busy}
+                onPress={() => toggleDay(key)}
+                style={[styles.day, on && styles.dayOn]}
+              >
                 <Text style={[styles.dayText, on && styles.dayTextOn]}>{label}</Text>
               </Pressable>
             );
           })}
         </View>
         <View style={styles.row}>
-          <DateTimeField label="Shift start" mode="time" value={start} onChange={setStart} />
-          <DateTimeField label="Shift end" mode="time" value={end} onChange={setEnd} />
+          <DateTimeField label="Shift start" mode="time" value={start} onChange={setStart} disabled={busy} />
+          <DateTimeField label="Shift end" mode="time" value={end} onChange={setEnd} disabled={busy} />
         </View>
         {nightShift ? <Notice type="info">Night shift: it ends the next day.</Notice> : null}
         <DateTimeField
@@ -99,6 +108,7 @@ export default function ScheduleForm() {
           mode="date"
           value={from}
           onChange={setFrom}
+          disabled={busy}
           minimumDate={earliest ? ymdToPicker(earliest) : undefined}
         />
         <Muted>
@@ -134,9 +144,10 @@ export default function ScheduleForm() {
 const styles = StyleSheet.create({
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   day: {
-    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.white,
@@ -144,8 +155,8 @@ const styles = StyleSheet.create({
   dayOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayText: { fontWeight: '700', color: colors.muted },
   dayTextOn: { color: colors.white },
-  row: { flexDirection: 'row', gap: spacing.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   version: { gap: 2, paddingVertical: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border },
   versionText: { fontSize: 14, fontWeight: '600', color: colors.text },
-  current: { fontSize: 12, fontWeight: '700', color: colors.success },
+  current: { fontSize: 12, fontWeight: '700', color: colors.successText },
 });

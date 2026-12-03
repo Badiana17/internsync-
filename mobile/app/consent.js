@@ -1,6 +1,6 @@
 // Data Privacy Act (RA 10173) notice, shown once before using the app.
 // The text comes from the server, so every app shows the same version.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { useAuth } from '../src/auth';
@@ -14,8 +14,11 @@ export default function Consent() {
   const { data, error, loading, reload } = useLoad(() => api('/consent'));
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const submitting = useRef(false);
 
   async function agree() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setSubmitError(null);
     try {
@@ -23,6 +26,7 @@ export default function Consent() {
       await refreshUser();
       router.replace('/');
     } catch (err) {
+      submitting.current = false;
       setSubmitError(describeError(err));
       setBusy(false);
       if (err.status === 409) reload(); // the notice was updated: show the new one
@@ -41,7 +45,7 @@ export default function Consent() {
       ) : null}
       {submitError ? <Notice type="error">{submitError}</Notice> : null}
       <Button title="I agree" onPress={agree} loading={busy} disabled={!data} />
-      <Button title="I don't agree (log out)" variant="secondary" onPress={logout} />
+      <Button title="I don't agree (log out)" variant="destructive" onPress={logout} disabled={busy} />
     </Screen>
   );
 }

@@ -82,13 +82,14 @@ function punchLocation(lat, lng, r) {
 // GET /review/flagged: records waiting for review (outside geofence, no GPS, unscheduled).
 router.get('/flagged', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT ar.*, u.full_name AS student_name,
+    `SELECT ar.*, u.full_name AS student_name, app.jpeg_base64 AS time_in_proof_photo,
             c.name AS company_name, c.latitude AS company_lat, c.longitude AS company_lng,
             c.geofence_radius_m
        FROM attendance_records ar
        JOIN student_profiles sp ON sp.user_id = ar.student_id
        JOIN users u ON u.id = ar.student_id
        LEFT JOIN companies c ON c.id = sp.company_id
+       LEFT JOIN attendance_proof_photos app ON app.attendance_record_id = ar.id
       WHERE sp.coordinator_id = $1 AND ar.status = 'pending'
       ORDER BY ar.work_date, ar.time_in`,
     [req.user.id],
@@ -96,6 +97,7 @@ router.get('/flagged', async (req, res) => {
   res.json({
     records: rows.map((r) => ({
       ...formatRecord(r),
+      time_in_proof_photo: r.time_in_proof_photo ?? null,
       student_id: r.student_id,
       student_name: r.student_name,
       still_open: r.time_out == null, // can be reviewed once the student times out
