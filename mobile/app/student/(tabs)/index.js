@@ -163,8 +163,11 @@ export default function StudentDashboard() {
           title={busy === 'location' ? 'Getting location…' : busy === 'saving' ? 'Saving attendance…' : open ? 'Time Out' : 'Time In'}
           onPress={punch}
           loading={!!busy}
-          disabled={!company || !!error || refreshing}
+          disabled={!company || !!error || refreshing || (!open && !data.can_time_in)}
         />
+        {!open && !data.can_time_in && data.time_in_unavailable_reason ? (
+          <Notice type="warning">{data.time_in_unavailable_reason}</Notice>
+        ) : null}
         {cameraNotice ? <Notice type="warning">{cameraNotice}</Notice> : null}
         {result ? <Notice type={result.type}>{result.text}</Notice> : null}
       </Card>

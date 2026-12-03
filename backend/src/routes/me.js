@@ -8,7 +8,7 @@ const { parse, validateBody, dateString, timeString } = require('../middleware/v
 const { HttpError } = require('../middleware/errors');
 const { writeAudit } = require('../services/audit');
 const { manilaDate, addDays } = require('../services/time');
-const { scheduleForDate, isWorkday, calendarDays } = require('../services/hours');
+const { scheduleForDate, isWorkday, calendarDays, shiftTimes } = require('../services/hours');
 const { loadSchedules, formatSchedule } = require('../services/schedules');
 const { loadProgress } = require('../services/progress');
 const { formatRecord } = require('../services/attendance');
@@ -33,6 +33,16 @@ router.get('/today', async (req, res) => {
     [req.user.id, today],
   );
   const open = records.find((r) => r.time_out == null && OPEN_STATUSES.includes(r.status));
+  const serverNow = (await pool.query('SELECT now() AS now')).rows[0].now;
+  const alreadyTimedInToday = records.some((r) => r.work_date === today);
+  let timeInUnavailableReason = null;
+  if (open) timeInUnavailableReason = 'You already have an open attendance record.';
+  else if (alreadyTimedInToday) timeInUnavailableReason = 'You can only time in once per day.';
+  else if (!schedule || !schedule.shift_start || holiday) timeInUnavailableReason = 'There is no assigned work shift today.';
+  else {
+    const { start, end } = shiftTimes(schedule, today);
+    if (serverNow < start || serverNow > end) timeInUnavailableReason = 'Time in is available only during your assigned shift.';
+  }
   // The company area, so the app can show "you're inside / outside" BEFORE time-in.
   // (That check runs on the phone and sends nothing; the server still decides at time-in.)
   const { rows: [company] } = await pool.query(
@@ -46,6 +56,8 @@ router.get('/today', async (req, res) => {
     today,
     holiday: holiday?.name ?? null,
     is_workday: isWorkday(schedule, today) && !holiday,
+    can_time_in: !timeInUnavailableReason,
+    time_in_unavailable_reason: timeInUnavailableReason,
     schedule: formatSchedule(schedule),
     company: company
       ? { name: company.name, latitude: company.latitude, longitude: company.longitude, radius_m: company.geofence_radius_m }
